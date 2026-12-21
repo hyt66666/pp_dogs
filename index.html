@@ -701,6 +701,15 @@ function buildOutdoor(){
   fadeTex.colorSpace=THREE.NoColorSpace;
   const ground=om(new THREE.CircleGeometry(260,160),std(0xffffff,{map:grassTex,alphaMap:fadeTex,transparent:true,depthWrite:false,roughness:1}),0,GY,0);
   ground.rotation.x=-Math.PI/2;ground.renderOrder=-1;OUT.ground=ground;
+  // 草地大块的深浅变化（低频噪声）：有的地方草更绿更深，有的偏黄发亮，不再是一整块平平的绿
+  ground.material.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec2 vGW;float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+{float a=gn(vGW*.045),b=gn(vGW*.13+7.3),c=gn(vGW*.6+2.1);float m=a*.65+b*.35;
+ diffuseColor.rgb*=mix(vec3(.86,.93,.84),vec3(1.06,1.04,.9),smoothstep(.3,.75,m));diffuseColor.rgb*=.96+.08*c;}`);};
+  ground.material.customProgramCacheKey=()=>'groundVar';
 
   // ---------- 远处山丘 ----------
   const hillM=std(0x9cc98a,{roughness:1,flatShading:true}),HG=hillGeo();
@@ -788,7 +797,7 @@ function buildOutdoor(){
         col+=sp+glint;
         float foam=smoothstep(.9,.99,vK)*(.45+.55*n(p*3.2+uT*.35))*(1.-smoothstep(.995,1.,vK)*.5);
         col=mix(col,vec3(1.),foam*.5);
-        col=mix(col,col*vec3(.15,.2,.34)+vec3(.0,.015,.04)*fr,uNight);col*=1.-uDim*.25;
+        col=mix(col,col*vec3(.1,.13,.24)+vec3(.0,.012,.03)*fr,uNight);col*=1.-uDim*.25;
         float al=mix(.97,.9,smoothstep(.85,1.,vK));
         gl_FragColor=vec4(col,al);
         #include <tonemapping_fragment>
@@ -2928,6 +2937,8 @@ function updSun(){const d=sunDirAt(tod),day=nightOf(tod)<.5;
   LIGHT_DIR.value.set(-hx/hl*Math.cos(pe),-Math.sin(pe),-hz/hl*Math.cos(pe));
   // 树影：白天跟着太阳高度变化，太阳快落山时变淡，夜里几乎没有
   if(OUT.treeShadowMat)OUT.treeShadowMat.opacity=.26*(1-nightOf(tod)*.8)*(1-WX.dim*.75)*clamp(el/THREE.MathUtils.degToRad(8),.25,1);}
+const FOG_DAY=new THREE.Color(0xe2efe6),FOG_DUSK=new THREE.Color(0xeac9b2),FOG_CLOUD=new THREE.Color(0xd5dbd9),FOG_NIGHT=new THREE.Color(0x1c1d42);
+scene.fog=new THREE.Fog(FOG_DAY.getHex(),55,250);
 function updSky(dt){
   // 时间
   if(WP||(TIME.live&&todTarget==null))tod=realTod();
@@ -2942,6 +2953,7 @@ function updSky(dt){
   WX.snow=clamp(WX.snow+(WX.kind==='snow'?dt/80*WX.p:-dt/300),0,1);
   if(WX.snow>.6&&FLAGS.snowDay!==todayKey()){FLAGS.snowDay=todayKey();diary('院子被雪盖白了，狗狗们在雪地里打滚。','weather');autoPhoto('第一场雪');}
   updSun();applyLight(k,du*(1-WX.dim*.7),WX.dim,SUN.elK);
+  scene.fog.color.copy(FOG_DAY).lerp(FOG_DUSK,du*(1-k*.6)*(1-WX.dim*.6)).lerp(FOG_CLOUD,WX.dim*(1-k)).lerp(FOG_NIGHT,k);
   SUNBEAM.on=k<.2&&WX.dim<.5&&SUN.el>THREE.MathUtils.degToRad(10);
   $('bgDusk').style.opacity=(du*(1-k*.6)*(1-WX.dim*.6)).toFixed(3);$('bgCloud').style.opacity=(WX.dim*(1-k)).toFixed(3);$('bgNight').style.opacity=k.toFixed(3);
   {const r=WX.real,isReal=r&&r.kind===WX.kind&&Date.now()>=WX.manualUntil;$('chipTime').textContent=todLabel(tod)+(isReal?` · ${r.label||WX_LABEL[WX.kind][1]} ${Math.round(r.temp)}°C`:WX.kind!=='clear'?' · '+WX_LABEL[WX.kind][1]:'');}
@@ -2975,7 +2987,7 @@ function gatherAll(){
 }
 let lastPhoto=null;
 function takePhoto(){
-  renderer.render(scene,camera);
+  POST.render();
   const src=renderer.domElement,cv=document.createElement('canvas');cv.width=src.width;cv.height=src.height;const g=cv.getContext('2d');
   drawSky(g,cv.width,cv.height);g.drawImage(src,0,0);
   lastPhoto=cv.toDataURL('image/png');$('photoImg').src=lastPhoto;
@@ -3007,7 +3019,7 @@ async function albumDel(id){if(SYNC.online){try{await fetch('/api/photos/'+encod
 (async()=>{if(!SYNC.online)return;const old=await idbAll();for(const rec of old){try{const r=await fetch('/api/photos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...rec,id:String(rec.id).replace(/[^0-9A-Za-z_]/g,'')})});if(r.ok)albumTx('readwrite').delete(rec.id);}catch(e){break;}}})();
 // 自动拍：有意思的时刻（长脖子龙探头、第一场雪、第一次下湖）自己拍一张，最多 10 分钟一张；壁纸里也会拍
 function autoPhoto(caption){if(SYNC.role==='follower')return;if(Date.now()-(FLAGS.lastAuto||0)<600000)return;FLAGS.lastAuto=Date.now();
-  setTimeout(()=>{renderer.render(scene,camera);const src=renderer.domElement,cv=document.createElement('canvas');cv.width=src.width;cv.height=src.height;const g=cv.getContext('2d');drawSky(g,cv.width,cv.height);g.drawImage(src,0,0);
+  setTimeout(()=>{POST.render();const src=renderer.domElement,cv=document.createElement('canvas');cv.width=src.width;cv.height=src.height;const g=cv.getContext('2d');drawSky(g,cv.width,cv.height);g.drawImage(src,0,0);
     albumAdd(cv,caption);if(!WP)toast('📸 这一幕自动收进了相册');},400);}
 /* ---------- 日记本 UI ---------- */
 const BOOK={open:false,tab:'diary',view:null};
@@ -3332,6 +3344,57 @@ function updateLabels(){
   }
 }
 const ring=new THREE.Mesh(new THREE.RingGeometry(.55,.7,40),new THREE.MeshBasicMaterial({color:0xff8a65,transparent:true,opacity:.85,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.visible=false;scene.add(ring);
+
+/* =====================================================================
+   后期：移轴（中间清楚、上下渐虚，像微缩模型）+ 辉光（夜里的灯、窗、萤火虫）+ 调色 + 暗角
+   画布是透明的（天空是后面的 CSS 渐变），所以自己写，全程按预乘 alpha 处理，不破坏透明
+   ===================================================================== */
+const POST=(()=>{
+  const sz=new THREE.Vector2(),fsGeo=new THREE.BufferGeometry();
+  fsGeo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));fsGeo.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,2,0,0,2],2));
+  const cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),quad=new THREE.Mesh(fsGeo),fs=new THREE.Scene();quad.frustumCulled=false;fs.add(quad);
+  const VS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+  const GAUSS='const float W[5]=float[5](.227027,.1945946,.1216216,.054054,.016216);';
+  const tilt=new THREE.ShaderMaterial({uniforms:{tD:{value:null},uDir:{value:new THREE.Vector2()},uFocus:{value:.5},uBand:{value:.11},uUp:{value:3},uDn:{value:1.8},uMax:{value:3}},vertexShader:VS,
+    fragmentShader:`uniform sampler2D tD;uniform vec2 uDir;uniform float uFocus,uBand,uUp,uDn,uMax;varying vec2 vUv;${GAUSS}
+      void main(){float dy=vUv.y-uFocus,d=max(0.,abs(dy)-uBand)*(dy>0.?uUp:uDn),r=clamp(d,0.,1.)*uMax;
+        vec4 c=texture2D(tD,vUv)*W[0];for(int i=1;i<5;i++){vec2 o=uDir*float(i)*r*.5;c+=(texture2D(tD,vUv+o)+texture2D(tD,vUv-o))*W[i];}gl_FragColor=c;}`,depthTest:false,depthWrite:false,toneMapped:false});
+  const bright=new THREE.ShaderMaterial({uniforms:{tD:{value:null},uTh:{value:1.4}},vertexShader:VS,
+    fragmentShader:`uniform sampler2D tD;uniform float uTh;varying vec2 vUv;void main(){vec4 c=texture2D(tD,vUv);float l=dot(c.rgb,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c.rgb*smoothstep(uTh,uTh*1.8,l),1.);}`,depthTest:false,depthWrite:false,toneMapped:false});
+  const blur=new THREE.ShaderMaterial({uniforms:{tD:{value:null},uDir:{value:new THREE.Vector2()}},vertexShader:VS,
+    fragmentShader:`uniform sampler2D tD;uniform vec2 uDir;varying vec2 vUv;${GAUSS}void main(){vec4 c=texture2D(tD,vUv)*W[0];for(int i=1;i<5;i++){vec2 o=uDir*float(i);c+=(texture2D(tD,vUv+o)+texture2D(tD,vUv-o))*W[i];}gl_FragColor=c;}`,depthTest:false,depthWrite:false,toneMapped:false});
+  const comp=new THREE.ShaderMaterial({uniforms:{tD:{value:null},tB:{value:null},uBloom:{value:.3},uVig:{value:.14},uWarm:{value:1}},vertexShader:VS,
+    fragmentShader:`uniform sampler2D tD,tB;uniform float uBloom,uVig,uWarm;varying vec2 vUv;
+      void main(){vec4 c=texture2D(tD,vUv);vec3 b=texture2D(tB,vUv).rgb*uBloom;c.rgb+=b;float a=clamp(max(c.a,dot(b,vec3(.33))),0.,1.);
+        vec3 u=a>1e-4?c.rgb/a:vec3(0.);gl_FragColor=vec4(u,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        vec3 g=clamp(gl_FragColor.rgb,0.,1.);
+        g=mix(g,g*g*(3.-2.*g),.18);
+        float l=dot(g,vec3(.299,.587,.114));g=mix(vec3(l),g,1.07);
+        g+=vec3(.018,.008,-.004)*uWarm*(1.-g);
+        vec2 q=(vUv-.5)*vec2(1.,.82);g*=1.-uVig*smoothstep(.25,.75,dot(q,q)*2.2);
+        gl_FragColor=vec4(clamp(g,0.,1.)*a,a);}`,depthTest:false,depthWrite:false,transparent:false});
+  let rs=null,ra,rb,b1,b2;
+  const mk=(w,h,o)=>new THREE.WebGLRenderTarget(w,h,Object.assign({type:THREE.HalfFloatType,depthBuffer:false},o||{}));
+  function ensure(){renderer.getDrawingBufferSize(sz);const w=sz.x,h=sz.y;if(rs&&rs.width===w&&rs.height===h)return;
+    [rs,ra,rb,b1,b2].forEach(t=>t&&t.dispose());rs=mk(w,h,{samples:4,depthBuffer:true,stencilBuffer:true});ra=mk(w,h);rb=mk(w,h);
+    const bw=Math.max(1,w>>2),bh=Math.max(1,h>>2);b1=mk(bw,bh);b2=mk(bw,bh);}
+  const pass=(mat,tgt)=>{quad.material=mat;renderer.setRenderTarget(tgt);renderer.render(fs,cam);};
+  const _f=new THREE.Vector3();
+  const P={on:true,
+    render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
+      ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
+      renderer.setRenderTarget(rs);renderer.clear();renderer.render(scene,camera);
+      bright.uniforms.tD.value=rs.texture;bright.uniforms.uTh.value=lerp(1.5,.55,k);pass(bright,b1);
+      const bw=b1.width,bh=b1.height;
+      for(const st of [1,2.2]){blur.uniforms.tD.value=b1.texture;blur.uniforms.uDir.value.set(st/bw,0);pass(blur,b2);blur.uniforms.tD.value=b2.texture;blur.uniforms.uDir.value.set(0,st/bh);pass(blur,b1);}
+      _f.copy(controls.target).project(camera);const fy=clamp(_f.y*.5+.5,.25,.75);
+      tilt.uniforms.uFocus.value=fy;tilt.uniforms.uMax.value=4.2*dpr;
+      tilt.uniforms.tD.value=rs.texture;tilt.uniforms.uDir.value.set(1/w,0);pass(tilt,ra);
+      tilt.uniforms.tD.value=ra.texture;tilt.uniforms.uDir.value.set(0,1/h);pass(tilt,rb);
+      comp.uniforms.tD.value=rb.texture;comp.uniforms.tB.value=b1.texture;comp.uniforms.uBloom.value=lerp(.22,.75,k);comp.uniforms.uWarm.value=1-k*.7;pass(comp,null);}};
+  return P;})();
 function tick(){
   requestAnimationFrame(tick);
   const dt=Math.min(clock.getDelta(),.05);T+=dt;
@@ -3359,7 +3422,7 @@ function tick(){
   }
   controls.target.x=clamp(controls.target.x,-12,26);controls.target.z=clamp(controls.target.z,-10,12);controls.target.y=clamp(controls.target.y,0,4);
   controls.update();
-  renderer.render(scene,camera);
+  POST.render();
   if(detailPet){renderPortrait();detailTimer-=dt;if(detailTimer<=0){detailTimer=.3;updateDetail();}}
   updateLabels();
   if(first){first=false;$('loading').classList.add('hide');setTimeout(()=>toast('欢迎回家！点一下撸毛，双击看档案 (๑•̀ㅂ•́)و✧'),600);}
@@ -3371,7 +3434,7 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
