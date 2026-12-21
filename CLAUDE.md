@@ -20,7 +20,7 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 - 存档内容：宠物档案/需求/亲密度、关系 `REL`、日记 `DIARY`、`FLAGS`、天气；回来按离开时长补算。相册走服务 `/api/photos`（最多 60 张），服务不在时退回 IndexedDB，连上后自动搬过去。
 - 测试注意：在 Claude 的浏览器面板里测试一律加 `?nosync=1`（完全不碰共享存档/相册）。不加的话测试页会当"主"把测试状态写进真实的 `data/`，覆盖主人的存档。
 - 太阳：`sunDirAt(tod)` 按时间算方向和高度（右边 +x 是东：清晨从右边升起，中午在左前方高处，傍晚落到左后方），`updSun()` 每帧移动太阳、更新共用光线方向 `LIGHT_DIR`。阳光强度/颜色随高度变（低时暗、暖）。树影是实例化平面投影（`treeShadowMat`，跟太阳转、低时拉长、夜里/阴天变淡），恐龙影也用 `LIGHT_DIR`；院子近处的立体物件（灌木、路灯、长椅、石头）开真实阴影。
-- 时间/天气：`tod`（小时）驱动 `nightOf`/`duskOf` 平滑昼夜和晚霞；壁纸跟真实时钟，网页版按 N 快进。`WX` 天气跟杭州实时天气走：`server.py` 的 `/api/weather` 每 15 分钟用系统 `/usr/bin/curl` 查 Open-Meteo（城市级坐标，python.org 版 Python 没装证书所以不用 urllib），把 WMO 代码换成 clear/cloudy/rain/snow + 雨雪大小 `inten`；页面 `fetchRealWeather()` 5 分钟问一次，状态条显示「晴 4°C」。网页版按 W 预览别的天气 10 分钟后回到实时天气；查不到实时天气才退回随机天气。`updSky()` 管雨雪粒子、积雪、背景层。下雨宠物不出门、在外面的回家。
+- 时间/天气：`tod`（小时）驱动 `nightOf`/`duskOf` 平滑昼夜和晚霞；壁纸跟真实时钟；网页版顶部有时间条 `#timebar`（`TIME.live` 为真时跟真实时钟，拖动后变手动停在拖到的时刻，点「现在」回到实时），按 N 也会变手动并快进。`WX` 天气跟杭州实时天气走：`server.py` 的 `/api/weather` 每 15 分钟用系统 `/usr/bin/curl` 查 Open-Meteo（城市级坐标，python.org 版 Python 没装证书所以不用 urllib），把 WMO 代码换成 clear/cloudy/rain/snow + 雨雪大小 `inten`；页面 `fetchRealWeather()` 5 分钟问一次，状态条显示「晴 4°C」。网页版按 W 预览别的天气 10 分钟后回到实时天气；查不到实时天气才退回随机天气。`updSky()` 管雨雪粒子、积雪、背景层。下雨宠物不出门、在外面的回家。
 - 外面的小生命 `updLife()`：萤火虫（夜）、蝴蝶（白天，会停在灌木/草地上歇，别改成一直飞——用户说像苍蝇）、鸟群、跳鱼、树随风摇。
 - 院子玩法：狗刨坑 `dig`、游泳追鸭子（鸭子会躲）、猫上窗台 `watch` 看恐龙/鸟、毛线球能扔到院子和湖里（狗出门去追、下湖顶回岸）。
 - 宠物×恐龙：`dinoReact()` 狗冲恐龙叫 `bark`，胆小的在外面跑回家；腕龙隔 3~6 分钟 `startPeek()` 走到后墙外低头探进来，屋里胆小的躲到沙发边 `cower`；恐龙脚步扬尘+闷响。

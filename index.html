@@ -99,6 +99,13 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 @keyframes bounce{to{transform:translateY(-14px) rotate(8deg)}}
 
 #status{position:fixed;left:18px;top:16px;padding:7px;display:flex;gap:6px;border-radius:99px}
+/* 时间条 */
+#timebar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;border-radius:99px;z-index:6}
+#timebar .tbIc{font-size:15px}
+#timebar b{font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink);min-width:42px;text-align:center}
+#tbRange{width:min(260px,34vw);accent-color:var(--accent);cursor:pointer;height:4px}
+#tbNow{border:none;border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;background:#f3e6dc;color:var(--ink)}
+#tbNow.on{background:linear-gradient(135deg,#ffa07a,#ff7a6b);color:#fff}
 #filters{display:flex;flex-wrap:wrap;gap:5px;padding:0 4px 10px}
 .fchip{border:1px solid var(--line);background:rgba(255,255,255,.7);color:var(--ink2);font:inherit;font-size:11px;padding:4px 9px;border-radius:99px;cursor:pointer;transition:all .15s}
 .fchip:hover{background:#fff}
@@ -142,7 +149,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
   #toast{top:auto;bottom:96px}
 }
 /* 壁纸模式：只留场景和宠物头顶的气泡 */
-body.wallpaper #status,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
+body.wallpaper #status,body.wallpaper #timebar,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
 body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpaper #book{display:none!important}
 /* 日记本 + 相册 */
 #book{position:fixed;inset:0;background:rgba(40,25,20,.4);display:none;place-items:center;z-index:18}
@@ -178,6 +185,7 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 <div id="labels"></div>
 
 <div id="status" class="panel"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span></div>
+<div id="timebar" class="panel" title="拖动调整时间；点「现在」回到实时"><span class="tbIc" id="tbIc">🕒</span><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button">现在</button></div>
 
 <aside id="side" class="panel">
   <header><h2>🐾 家里的毛孩子</h2><small id="petCount">0 / 10</small></header>
@@ -2499,11 +2507,18 @@ function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b
   if(m!=='laser')laser.visible=false;if(m==='laser')setTimeout(recruitLaser,300);}
 /* ---------- 时间：一天里的时刻 tod（小时）。壁纸跟真实时钟走；网页版按「入夜」会快进经过黄昏/清晨 ---------- */
 const realTod=()=>{const d=new Date();return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;};
-let tod=WP?realTod():14.5,todTarget=null;
+let tod=realTod(),todTarget=null;
+/* 时间条：live = 跟着真实时钟走（壁纸永远是 live）；拖动后变成手动，停在拖到的时刻 */
+const TIME={live:true,uiT:0};
+function fmtTod(t){const h=Math.floor(t)%24,m=Math.floor((t-Math.floor(t))*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+function updTimebar(force){const r=$('tbRange');if(!r)return;if(force||document.activeElement!==r||TIME.live)r.value=(tod%24).toFixed(2);
+  $('tbLabel').textContent=fmtTod(tod);$('tbNow').classList.toggle('on',TIME.live);$('tbIc').textContent=nightOf(tod)>.5?'🌙':duskOf(tod)>.3?'🌇':'☀️';}
+$('tbRange').addEventListener('input',e=>{TIME.live=false;todTarget=null;tod=+e.target.value;updTimebar();});
+$('tbNow').onclick=()=>{TIME.live=true;todTarget=null;tod=realTod();updTimebar(true);toast('🕒 回到现在的时间：'+fmtTod(tod));};
 const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 function nightOf(t){return t<5.5||t>=19.5?1:t<7.5?1-ss(5.5,7.5,t):t>=17.5?ss(17.5,19.5,t):0;}
 function duskOf(t){return Math.max(0,1-Math.abs(t-18.3)/1.3)+.8*Math.max(0,1-Math.abs(t-6.4)/1.1);}
-function setNight(v){if(WP)return;todTarget=v?20.5:8.5;toast(v?'🌙 天慢慢黑了，毛孩子们开始犯困…':'☀️ 天亮啦，起床啦！');}
+function setNight(v){if(WP)return;TIME.live=false;todTarget=v?20.5:8.5;toast(v?'🌙 天慢慢黑了，毛孩子们开始犯困…':'☀️ 天亮啦，起床啦！');}
 function todLabel(t){return t<5.5?'🌙 深夜':t<8?'🌅 清晨':t<11?'☀️ 上午':t<13?'☀️ 中午':t<17?'☀️ 午后时光':t<19.5?'🌇 傍晚':t<23?'🌙 夜深了':'🌙 深夜';}
 /* ---------- 天气：晴 / 多云 / 雨（冬天是雪）；隔 6~18 分钟换一次，网页版可以按 W 换 ---------- */
 const WX_LABEL={clear:['☀️','晴天'],cloudy:['⛅','多云'],rain:['🌧️','下雨'],snow:['❄️','下雪']};
@@ -2551,7 +2566,8 @@ function updSun(){const d=sunDirAt(tod),day=nightOf(tod)<.5;
   if(OUT.treeShadowMat)OUT.treeShadowMat.opacity=.26*(1-nightOf(tod)*.8)*(1-WX.dim*.75)*clamp(el/THREE.MathUtils.degToRad(8),.25,1);}
 function updSky(dt){
   // 时间
-  if(WP)tod=realTod();
+  if(WP||(TIME.live&&todTarget==null))tod=realTod();
+  TIME.uiT-=dt;if(!WP&&TIME.uiT<=0){TIME.uiT=.2;updTimebar();}
   else if(todTarget!=null){const d=((todTarget-tod)%24+24)%24;const st=Math.min(d,dt*2.4);tod=(tod+st)%24;if(d<.01)todTarget=null;}
   const k=nightOf(tod),du=duskOf(tod);nightT=k;
   const n=k>.5;if(n!==night){night=n;document.body.classList.toggle('night',n);$('nightIc').textContent=n?'☀️':'🌙';$('nightLb').textContent=n?'白天':'入夜';}
@@ -2957,7 +2973,7 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
