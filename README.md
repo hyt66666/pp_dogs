@@ -1,1 +1,89 @@
-# pp_dogs
+# pp_dogs · 毛孩子之家
+
+一个 3D 小屋，里面住着猫、狗、兔子，屋外有草地、湖和慢慢走动的恐龙。可以在浏览器里当网页玩，也可以挂成 Mac 的动态桌面壁纸。
+
+- **网页版**：`http://localhost:8765/` —— 能撸毛、投喂、扔毛线球、拖动宠物、拍照、看日记相册
+- **壁纸版**：`http://localhost:8765/?wallpaper=1` —— 同一个页面，隐藏所有按钮、静音、镜头铺满屏幕、跟着真实时间和天气走
+
+两个版本共用一份存档和相册（存在本地服务里），网页版在前台时以网页版为准，关掉后壁纸自动接手。
+
+## 环境要求
+
+- macOS（壁纸用 Plash；本地服务查天气时会调用系统自带的 `/usr/bin/curl`）
+- Python 3.8+，只用标准库，不用装任何依赖
+- 能联网：页面会从 CDN 加载 three.js；实时天气从 [Open-Meteo](https://open-meteo.com/) 查（免费、无需 key）
+
+## 启动 localhost:8765
+
+```bash
+git clone https://git.xiaojukeji.com/huyaotian/pp_dogs.git
+cd pp_dogs
+python3 server.py 8765
+```
+
+然后在浏览器打开：
+
+- 网页版：<http://localhost:8765/>
+- 壁纸版：<http://localhost:8765/?wallpaper=1>
+
+> 必须用 `server.py` 启动，不要用 `python3 -m http.server`：存档、相册、实时天气都靠它的 `/api/*` 接口（没有接口时页面也能跑，但存档只存在各自浏览器里、天气退回随机）。
+
+服务只监听 `127.0.0.1`，存档和照片保存在项目下的 `data/`（已在 `.gitignore` 里，不会提交）。
+
+## 设成桌面壁纸（Plash）
+
+1. 在 Mac App Store 安装免费的 **Plash**
+2. 菜单栏 Plash 图标 → **Add Website** → 填 `http://localhost:8765/?wallpaper=1`
+3. 想在壁纸上直接撸毛/拖动宠物，打开 Plash 的 **Browsing Mode**
+
+## 开机自动启动（launchd）
+
+壁纸要一直有服务在跑，建议设成开机自启。仓库里有模板 `deploy/com.local.pet-cafe.plist.example`，在项目目录下执行，把里面的 `__PYTHON3__`、`__PROJECT_DIR__` 换成你自己的路径再装：
+
+```bash
+sed -e "s#__PYTHON3__#$(which python3)#" -e "s#__PROJECT_DIR__#$(pwd)#g" deploy/com.local.pet-cafe.plist.example > ~/Library/LaunchAgents/com.local.pet-cafe.plist
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.local.pet-cafe.plist
+```
+
+改了 `server.py` 后重启服务（只改 `index.html` 刷新页面即可，不用重启）：
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.local.pet-cafe
+```
+
+取消开机自启：
+
+```bash
+launchctl bootout gui/$(id -u)/com.local.pet-cafe && rm ~/Library/LaunchAgents/com.local.pet-cafe.plist
+```
+
+日志在 `/tmp/pet-cafe.log`。
+
+## 实时天气
+
+`server.py` 里的 `WEATHER_CITY` 默认是杭州（只用城市级坐标），每 15 分钟查一次 Open-Meteo，把天气代码换成晴 / 多云 / 雨 / 雪，雨雪大小跟实际降水量走。换城市就改这里的经纬度，然后重启服务。
+
+## 项目结构
+
+| 路径 | 说明 |
+|---|---|
+| `index.html` | 整个 3D 场景和逻辑（three.js 0.170，单文件） |
+| `server.py` | 本地服务：托管页面 + 存档 / 相册 / 天气接口 |
+| `models/` | 猫狗兔和恐龙的 GLB 模型（mint.gg，CC0） |
+| `deploy/` | 开机自启的 launchd 模板 |
+| `data/` | 运行时生成的存档和照片（不提交） |
+| `CLAUDE.md` | 开发约定和各系统说明 |
+| `_dbg.js`、`_glbview.html` | 调试用的小工具 |
+
+## 开发 / 测试
+
+- 改完刷新页面就生效
+- 测试时在网址后面加 `?nosync=1`，页面完全不碰共享存档和相册，免得把测试数据写进真实存档
+- 网页版快捷键：`1`–`4` 切换撸毛 / 投喂 / 毛线球 / 激光笔，`G` 集合，`P` 拍照，`N` 昼夜，`W` 预览天气，`J` 日记相册，`T` 巡游，`M` 声音，`R` 回到默认视角
+
+## 素材
+
+猫、狗、兔、恐龙模型来自 [mint.gg](https://mint.gg/free-3d-models)，CC0 公共领域授权。

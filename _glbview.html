@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#ddd}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const N=(new URLSearchParams(location.search).get('m')||'rabbits/holland-lop-rabbit').split(',');
+const W=innerWidth,H=innerHeight;
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(W,H);r.setScissorTest(true);document.body.appendChild(r.domElement);
+r.toneMapping=THREE.ACESFilmicToneMapping;r.outputColorSpace=THREE.SRGBColorSpace;
+const sc=new THREE.Scene();sc.background=new THREE.Color(0xdddddd);
+sc.add(new THREE.HemisphereLight(0xffffff,0x887766,2));const d=new THREE.DirectionalLight(0xffffff,2);d.position.set(2,4,3);sc.add(d);
+const ax=new THREE.AxesHelper(1.2);
+const objs=[];const L=new GLTFLoader();
+// views: +Z camera(front if +Z front), +X side, top, -Z
+const views=[[0,0,4],[4,0,0],[0,4,0.001],[2.6,1.4,2.6]];
+window.VIEW=views;
+Promise.all(N.map(n=>L.loadAsync('models/'+n+'.glb'))).then(gs=>{gs.forEach((g,i)=>{const o=g.scene;o.visible=false;sc.add(o);objs.push(o);});sc.add(ax);draw();window.READY=1;});
+const cam=new THREE.PerspectiveCamera(30,1,.1,50);
+function draw(){const cw=W/4,ch=H/N.length;
+ objs.forEach((o,i)=>{objs.forEach(x=>x.visible=false);o.visible=true;
+  views.forEach((v,j)=>{cam.aspect=cw/ch;cam.updateProjectionMatrix();cam.position.set(...v);cam.up.set(0,1,0);if(j==2)cam.up.set(0,0,-1);cam.lookAt(0,0,0);
+   r.setViewport(j*cw,H-(i+1)*ch,cw,ch);r.setScissor(j*cw,H-(i+1)*ch,cw,ch);r.render(sc,cam);});});}
+window.draw=draw;
+</script></body></html>
