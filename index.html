@@ -329,6 +329,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 
 /* =====================================================================
    工具函数
@@ -775,35 +776,40 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   const shore=om(ringGeo([.94,1.0,1.045,1.1,1.2],(j,a)=>{const c=SHORE[j],v=.94+.12*hash1(a*1.7);return [c[0]*v,c[1]*v,c[2]*v,c[3]];}),
     new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,depthWrite:false,roughness:1}),PC.x,GY+.012,PC.z);shore.renderOrder=1;
   // 水面：自定义着色——浅水到深水的渐变、流动的波光、随视角的天空反光、太阳高光、岸边一圈白沫；夜里变暗
+  // 网格在 XY 平面（Reflector 要求朝 +Z），再转平；aK = 归一化半径（0 湖心 → 1 岸边）
   const kGeo=(()=>{const seg=144,ks=[0,.12,.25,.4,.55,.7,.8,.88,.94,.98,1.0],pos=[],kk=[],idx=[];
-    ks.forEach(k0=>{for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,r=pondR(a)*k0;pos.push(Math.cos(a)*PR[0]*r,0,Math.sin(a)*PR[1]*r);kk.push(k0);}});
+    ks.forEach(k0=>{for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,r=pondR(a)*k0;pos.push(Math.cos(a)*PR[0]*r,-Math.sin(a)*PR[1]*r,0);kk.push(k0);}});
     for(let j=0;j<ks.length-1;j++)for(let i=0;i<seg;i++){const A=j*(seg+1)+i,B=A+seg+1;idx.push(A,A+1,B,A+1,B+1,B);}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('aK',new THREE.Float32BufferAttribute(kk,1));g.setIndex(idx);return g;})();
-  const WU={uT:{value:0},uNight:{value:0},uDim:{value:0},uL:LIGHT_DIR,uSky:{value:new THREE.Color(0xb6dcec)}};OUT.waterU=WU;
-  const waterMat=new THREE.ShaderMaterial({uniforms:WU,transparent:true,depthWrite:false,
-    vertexShader:`attribute float aK;varying float vK;varying vec3 vW;void main(){vK=aK;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader:`uniform float uT,uNight,uDim;uniform vec3 uL,uSky;varying float vK;varying vec3 vW;
+  // 水面：真实倒影（Reflector 从水面下的镜像机位再渲一遍场景，被波纹扭动）+ 浅深渐变 + 菲涅尔 + 太阳高光 + 岸边白沫
+  const RW=Math.min(1024,Math.round(innerWidth*.6)),RH=Math.round(RW*innerHeight/innerWidth);
+  const water=new Reflector(kGeo,{textureWidth:RW,textureHeight:RH,clipBias:.003,shader:{name:'PondWater',
+    uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},uT:{value:0},uNight:{value:0},uDim:{value:0},uL:{value:new THREE.Vector3(0,-1,0)},uSky:{value:new THREE.Color(0xb6dcec)}},
+    vertexShader:`uniform mat4 textureMatrix;attribute float aK;varying vec4 vUv;varying float vK;varying vec3 vW;
+      void main(){vK=aK;vUv=textureMatrix*vec4(position,1.);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uNight,uDim;uniform vec3 uL,uSky;varying vec4 vUv;varying float vK;varying vec3 vW;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       void main(){vec2 p=vW.xz;
-        vec3 deep=vec3(.07,.33,.47),mid=vec3(.16,.52,.63),shallow=vec3(.4,.74,.72);
-        vec3 col=mix(deep,mid,smoothstep(0.,.65,vK));col=mix(col,shallow,smoothstep(.6,.97,vK));
-        float a1=n(p*.55+vec2(uT*.06,uT*.03)),a2=n(p*1.4+vec2(-uT*.09,uT*.05)),a3=n(p*.55+vec2(9.,uT*.04));
-        vec3 N=normalize(vec3((a1-.5)*.35+(a2-.5)*.18,1.,(a3-.5)*.35+(a2-.5)*.18));
-        vec3 V=normalize(cameraPosition-vW);
-        float fr=pow(1.-max(dot(N,V),0.),3.);col=mix(col,uSky,fr*.35);
-        vec3 S=normalize(-uL);float sp=pow(max(dot(N,normalize(S+V)),0.),160.)*.8*(1.-uNight)*(1.-uDim*.8);
-        float glint=smoothstep(.72,.9,n(p*2.2+uT*.2))*smoothstep(.55,.9,a2)*.18*(1.-uNight);
-        col+=sp+glint;
-        float foam=smoothstep(.9,.99,vK)*(.45+.55*n(p*3.2+uT*.35))*(1.-smoothstep(.995,1.,vK)*.5);
-        col=mix(col,vec3(1.),foam*.5);
-        col=mix(col,col*vec3(.1,.13,.24)+vec3(.0,.012,.03)*fr,uNight);col*=1.-uDim*.25;
-        float al=mix(.97,.9,smoothstep(.85,1.,vK));
-        gl_FragColor=vec4(col,al);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`});
-  OUT.water=om(kGeo,waterMat,PC.x,GY+.045,PC.z);OUT.water.renderOrder=2;OUT.water.receiveShadow=false;
+        float a1=n(p*.55+vec2(uT*.06,uT*.03)),a2=n(p*1.5+vec2(-uT*.1,uT*.06)),a3=n(p*.55+vec2(9.,uT*.04)),a4=n(p*3.1+vec2(uT*.13,-uT*.08));
+        vec3 N=normalize(vec3((a1-.5)*.3+(a2-.5)*.16+(a4-.5)*.06,1.,(a3-.5)*.3+(a2-.5)*.16+(a4-.5)*.06));
+        vec3 V=normalize(cameraPosition-vW);float ndv=max(dot(N,V),0.);
+        vec4 uv=vUv;uv.xy+=vec2(N.x,N.z)*uv.w*.055;
+        vec4 r=texture2DProj(tDiffuse,uv);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.));
+        vec3 deep=vec3(.04,.22,.32),mid=vec3(.09,.38,.47),shallow=vec3(.26,.58,.55);
+        vec3 body=mix(deep,mid,smoothstep(0.,.65,vK));body=mix(body,shallow,smoothstep(.62,.98,vK));
+        body*=mix(1.,.2,uNight)*(1.-uDim*.25);
+        float F=clamp(.07+.85*pow(1.-ndv,4.),0.,.6);vec3 rl=refl;refl=mix(rl,rl*vec3(.75,.9,1.),.5);
+        vec3 col=mix(body,refl,F);
+        vec3 S=normalize(-uL);float sp=pow(max(dot(N,normalize(S+V)),0.),220.)*1.4*(1.-uNight)*(1.-uDim*.8);
+        col+=vec3(1.,.97,.9)*sp;
+        float foam=smoothstep(.9,.99,vK)*(.4+.6*n(p*3.4+uT*.35))*(1.-smoothstep(.995,1.,vK)*.5);
+        col=mix(col,vec3(1.)*mix(1.,.25,uNight),foam*.45);
+        gl_FragColor=vec4(col,.98);
+      }`}});
+  water.material.transparent=true;water.material.depthWrite=false;
+  water.rotation.x=-Math.PI/2;water.position.set(PC.x,GY+.045,PC.z);water.renderOrder=2;scene.add(water);
+  const WU=water.material.uniforms;OUT.waterU=WU;OUT.water=water;
   const onRim=(a,k)=>{const r=pondR(a)*k;return [PC.x+Math.cos(a)*PR[0]*r,PC.z+Math.sin(a)*PR[1]*r];};
   // 岸边石头：几堆大小错落的石头（有的长了青苔），中间留出草岸
   const rockM=[0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80].map(c=>std(c,{roughness:1,flatShading:true})),mossM=std(0x8fa877,{roughness:1,flatShading:true});
@@ -960,11 +966,11 @@ const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const toCamD=(x,z)=>(x*CAM_DIR.x+z*CAM_DIR.z)/Math.hypot(CAM_DIR.x,CAM_DIR.z);
 // 骨点都用模型原始坐标（头朝 +z、高约 ±1）。legs:[髋x,髋y,髋z,脚x,脚z,相位]；*W 是各骨骼的权重区域
 const DINO_RIGS={
-  'stegosaurus':{zone:[24,150],home:[26,60],h:4.0,speed:3.0,stride:3.6,amp:.3,legR:.1,
+  'stegosaurus':{zone:[20,150],home:[22,40],h:4.0,speed:3.0,stride:3.6,amp:.3,legR:.1,
     legs:[[.2,-.1,-.03,.2,-.03,0],[.19,-.18,.5,.19,.5,Math.PI],[-.2,-.1,-.03,-.2,-.03,Math.PI],[-.19,-.18,.5,-.19,.5,0]],
     body:[0,.1,.24],neck:[0,-.05,.66],head:[0,0,.8],tail1:[0,0,-.35],tail2:[0,-.05,-.68],
     neckW:(x,y,z)=>sstep(.6,.72,z),headW:(x,y,z)=>sstep(.78,.86,z),tailW:(x,y,z)=>sstep(-.3,-.42,z),tail2W:(x,y,z)=>sstep(-.62,-.74,z)},
-  'brachiosaurus':{zone:[40,160],home:[46,70],h:12.5,speed:3.2,stride:6,amp:.22,legR:.085,
+  'brachiosaurus':{zone:[28,160],home:[30,46],h:12.5,speed:3.2,stride:6,amp:.22,legR:.085,
     legs:[[.13,-.48,-.02,.13,-.02,0],[.15,-.38,.46,.15,.46,Math.PI],[-.13,-.48,-.02,-.13,-.02,Math.PI],[-.15,-.38,.46,-.15,.46,0]],
     body:[0,-.3,.2],neck:[0,-.22,.6],head:[0,.74,.68],tail1:[0,-.38,-.28],tail2:[0,-.52,-.62],
     neckW:(x,y,z)=>sstep(.42,.56,z)*sstep(-.32,-.12,y),headW:(x,y,z)=>sstep(.62,.78,y),tailW:(x,y,z)=>sstep(-.18,-.34,z),tail2W:(x,y,z)=>sstep(-.52,-.68,z)},
@@ -1022,7 +1028,7 @@ async function loadDinos(){
   for(const [n,rc] of plan)if(DINO_SRC.has(n)){const S=DINO_SRC.get(n),R=S.R,p=dinoSpawn(S.hw,R.home);OUT.dinos.push(new Dino(n,p.x,p.z,rc));}
 }
 // 活动区：每种恐龙一个半径环，一直到远处山脚；近处只在屋子背后（不走到镜头和屋子之间挡画面），离远了两侧也能去
-function dinoFree(x,z,m,Z){const r=Math.hypot(x,z);if(!(r>Z[0]&&r<Z[1]))return false;const c=toCamD(x,z);if(!(c<-6-m*.3||(r>48&&c<2)))return false;return !treeHit(x,z,m)&&hillSlope(x,z)<.6;}
+function dinoFree(x,z,m,Z){const r=Math.hypot(x,z);if(!(r>Z[0]&&r<Z[1]))return false;const c=toCamD(x,z);if(!(c<-6-m*.3||(r>80&&c<2)))return false;return !treeHit(x,z,m)&&hillSlope(x,z)<.6;}
 // 路上只查树和镜头那一侧（被挤出活动环的恐龙也能自己走回来），终点才要求在活动环里
 function dinoPathFree(ax,az,bx,bz,m,Z){for(let i=1;i<=16;i++){const t=i/16;if(!dinoFree(lerp(ax,bx,t),lerp(az,bz,t),m,[0,1e9]))return false;}return true;}
 function dinoSpawn(m,Z){for(let i=0;i<600;i++){const a=rand(0,6.28),r=rand(Z[0],Z[1]),x=Math.sin(a)*r,z=Math.cos(a)*r;if(dinoFree(x,z,m,Z)&&!OUT.dinos.some(d=>Math.hypot(d.root.position.x-x,d.root.position.z-z)<d.r+m+4))return V3(x,0,z);}return V3(-40,0,-40);}
@@ -1047,7 +1053,7 @@ class Dino{
     const onT=(i,r)=>{for(let k=0;k<12;k++){const q=trailPt(i,r+rand(-4,4),rand(-3,3));if(ok(q))return q;}return null;};
     this.route=[];this.stay=0;
     if(this.out!=null){const i=this.out;this.out=null;[onT(i,100),onT(i,64),near()].forEach(q=>q&&this.route.push(q));}
-    else if(Math.random()<.45){const i=Math.floor(rand(0,TRAILS.length)),pts=[onT(i,64),onT(i,96)];
+    else if(Math.random()<.25){const i=Math.floor(rand(0,TRAILS.length)),pts=[onT(i,64),onT(i,96)];
       let end=null;for(let r=Z[1]-6;r>110&&!end;r-=6)end=onT(i,r);
       if(pts[0]&&pts[1]&&end){this.route=[pts[0],pts[1],end];this.out=i;}}
     if(!this.route.length){const q=near();if(q)this.route.push(q);}
@@ -1055,7 +1061,7 @@ class Dino{
   pickTarget(){const p=this.root.position;
     while(this.route&&this.route.length&&Math.hypot(this.route[0].x-p.x,this.route[0].z-p.z)<8)this.route.shift();
     if(!this.route||!this.route.length){
-      if(this.out!=null&&(this.stay=(this.stay||0)+1)<rand(4,8)){/* 到了山上：附近逛几圈 */}
+      if(this.out!=null&&(this.stay=(this.stay||0)+1)<rand(2,4)){/* 到了山上：附近逛几圈 */}
       else this.newGoal();}
     if(this.goalT!=null&&this.goalT<=0)this.newGoal();
     const G=this.route&&this.route[0];
@@ -1304,7 +1310,7 @@ function updOutdoor(dt,T){
   updLife(dt,T);dinoReact(dt);
   for(let i=HOLES.length-1;i>=0;i--){const h=HOLES[i];h.t+=dt;if(h.t>150){const a=1-(h.t-150)/20;h.g.children[0].material.opacity=Math.max(0,a);h.g.children[1].scale.setScalar(Math.max(.01,a));if(a<=0){scene.remove(h.g);HOLES.splice(i,1);}}}
   for(let i=OUT.ripples.length-1;i>=0;i--){const r=OUT.ripples[i];r.t+=dt;r.m.scale.setScalar(r.s*(1+r.t*2.2));r.m.material.opacity=.6*(1-r.t/1.4);if(r.t>=1.4){scene.remove(r.m);r.m.material.dispose();OUT.ripples.splice(i,1);}}
-  if(OUT.waterU){const U=OUT.waterU;U.uT.value=T;U.uNight.value=nightT;U.uDim.value=WX.dim||0;}
+  if(OUT.waterU){const U=OUT.waterU;U.uT.value=T;U.uNight.value=nightT;U.uDim.value=WX.dim||0;U.uL.value.copy(LIGHT_DIR.value);if(scene.fog)U.uSky.value.copy(scene.fog.color).lerp(FOG_ZENITH,.75*(1-nightT)).multiplyScalar(.68);}
   // 小鸭子
   if(OUT.pond){duckParadeTick(dt);for(const f of OUT.floaties)duckUpdate(f,dt,T);updCrumbs(dt);}
   for(const d of OUT.dinos)d.update(dt,T);
@@ -2937,7 +2943,7 @@ function updSun(){const d=sunDirAt(tod),day=nightOf(tod)<.5;
   LIGHT_DIR.value.set(-hx/hl*Math.cos(pe),-Math.sin(pe),-hz/hl*Math.cos(pe));
   // 树影：白天跟着太阳高度变化，太阳快落山时变淡，夜里几乎没有
   if(OUT.treeShadowMat)OUT.treeShadowMat.opacity=.26*(1-nightOf(tod)*.8)*(1-WX.dim*.75)*clamp(el/THREE.MathUtils.degToRad(8),.25,1);}
-const FOG_DAY=new THREE.Color(0xe2efe6),FOG_DUSK=new THREE.Color(0xeac9b2),FOG_CLOUD=new THREE.Color(0xd5dbd9),FOG_NIGHT=new THREE.Color(0x1c1d42);
+const FOG_ZENITH=new THREE.Color(0x9fd2ef),FOG_DAY=new THREE.Color(0xe2efe6),FOG_DUSK=new THREE.Color(0xeac9b2),FOG_CLOUD=new THREE.Color(0xd5dbd9),FOG_NIGHT=new THREE.Color(0x1c1d42);
 scene.fog=new THREE.Fog(FOG_DAY.getHex(),55,250);
 function updSky(dt){
   // 时间
@@ -3355,7 +3361,7 @@ const POST=(()=>{
   const cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),quad=new THREE.Mesh(fsGeo),fs=new THREE.Scene();quad.frustumCulled=false;fs.add(quad);
   const VS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
   const GAUSS='const float W[5]=float[5](.227027,.1945946,.1216216,.054054,.016216);';
-  const tilt=new THREE.ShaderMaterial({uniforms:{tD:{value:null},uDir:{value:new THREE.Vector2()},uFocus:{value:.5},uBand:{value:.11},uUp:{value:3},uDn:{value:1.8},uMax:{value:3}},vertexShader:VS,
+  const tilt=new THREE.ShaderMaterial({uniforms:{tD:{value:null},uDir:{value:new THREE.Vector2()},uFocus:{value:.5},uBand:{value:.2},uUp:{value:1.6},uDn:{value:.8},uMax:{value:3}},vertexShader:VS,
     fragmentShader:`uniform sampler2D tD;uniform vec2 uDir;uniform float uFocus,uBand,uUp,uDn,uMax;varying vec2 vUv;${GAUSS}
       void main(){float dy=vUv.y-uFocus,d=max(0.,abs(dy)-uBand)*(dy>0.?uUp:uDn),r=clamp(d,0.,1.)*uMax;
         vec4 c=texture2D(tD,vUv)*W[0];for(int i=1;i<5;i++){vec2 o=uDir*float(i)*r*.5;c+=(texture2D(tD,vUv+o)+texture2D(tD,vUv-o))*W[i];}gl_FragColor=c;}`,depthTest:false,depthWrite:false,toneMapped:false});
@@ -3382,7 +3388,7 @@ const POST=(()=>{
     const bw=Math.max(1,w>>2),bh=Math.max(1,h>>2);b1=mk(bw,bh);b2=mk(bw,bh);}
   const pass=(mat,tgt)=>{quad.material=mat;renderer.setRenderTarget(tgt);renderer.render(fs,cam);};
   const _f=new THREE.Vector3();
-  const P={on:true,
+  const P={on:true,tilt:false,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
       renderer.setRenderTarget(rs);renderer.clear();renderer.render(scene,camera);
@@ -3390,10 +3396,11 @@ const POST=(()=>{
       const bw=b1.width,bh=b1.height;
       for(const st of [1,2.2]){blur.uniforms.tD.value=b1.texture;blur.uniforms.uDir.value.set(st/bw,0);pass(blur,b2);blur.uniforms.tD.value=b2.texture;blur.uniforms.uDir.value.set(0,st/bh);pass(blur,b1);}
       _f.copy(controls.target).project(camera);const fy=clamp(_f.y*.5+.5,.25,.75);
-      tilt.uniforms.uFocus.value=fy;tilt.uniforms.uMax.value=4.2*dpr;
-      tilt.uniforms.tD.value=rs.texture;tilt.uniforms.uDir.value.set(1/w,0);pass(tilt,ra);
-      tilt.uniforms.tD.value=ra.texture;tilt.uniforms.uDir.value.set(0,1/h);pass(tilt,rb);
-      comp.uniforms.tD.value=rb.texture;comp.uniforms.tB.value=b1.texture;comp.uniforms.uBloom.value=lerp(.22,.75,k);comp.uniforms.uWarm.value=1-k*.7;pass(comp,null);}};
+      tilt.uniforms.uFocus.value=fy;tilt.uniforms.uMax.value=1.8*dpr;
+      let src=rs;if(P.tilt){/* 移轴：用户觉得看着晕，默认关掉 */
+        tilt.uniforms.tD.value=rs.texture;tilt.uniforms.uDir.value.set(1/w,0);pass(tilt,ra);
+        tilt.uniforms.tD.value=ra.texture;tilt.uniforms.uDir.value.set(0,1/h);pass(tilt,rb);src=rb;}
+      comp.uniforms.tD.value=src.texture;comp.uniforms.tB.value=b1.texture;comp.uniforms.uBloom.value=lerp(.22,.75,k);comp.uniforms.uWarm.value=1-k*.7;pass(comp,null);}};
   return P;})();
 function tick(){
   requestAnimationFrame(tick);
@@ -3422,6 +3429,7 @@ function tick(){
   }
   controls.target.x=clamp(controls.target.x,-12,26);controls.target.z=clamp(controls.target.z,-10,12);controls.target.y=clamp(controls.target.y,0,4);
   controls.update();
+  {/* 雾按「离镜头看着的地方多远」算：拉远镜头时房子、恐龙不会跟着变白，只有真正远处的林子和山淡进天空 */const cd=camera.position.distanceTo(controls.target);scene.fog.near=cd+45;scene.fog.far=cd+270;}
   POST.render();
   if(detailPet){renderPortrait();detailTimer-=dt;if(detailTimer<=0){detailTimer=.3;updateDetail();}}
   updateLabels();
