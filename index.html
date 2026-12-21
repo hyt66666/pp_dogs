@@ -6,6 +6,15 @@
 <title>毛孩子之家</title>
 <style>
 :root{
+  --lg-grain:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .55 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  --lg-sheen:radial-gradient(120% 70% at 0% 0%,rgba(255,255,255,.42) 0%,rgba(255,255,255,.10) 38%,rgba(255,255,255,0) 60%);
+  --lg-depth:0 1px 2px rgba(15,23,42,.06),0 8px 16px -8px rgba(51,65,120,.18),0 24px 48px -20px rgba(51,65,120,.24),0 48px 96px -40px rgba(51,65,120,.18);
+  --lg-inner:inset 0 1.5px 0 rgba(255,255,255,1),inset 0 16px 26px -16px rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.75),inset 0 -18px 30px -22px rgba(51,65,120,.16),inset 1.5px 0 0 rgba(255,255,255,.55),inset -1px 0 0 rgba(255,255,255,.3),inset 0 0 40px rgba(255,255,255,.2);
+  --g-txt:#0f172a;--g-mut:#5b6478;--g-indigo:#3730a3;
+  --g-btn:inset 0 1px 0 #fff,inset 0 6px 10px -6px rgba(255,255,255,.95),inset 0 -6px 10px -8px rgba(51,65,120,.15),inset 0 -1px 0 rgba(255,255,255,.7),0 1px 2px rgba(15,23,42,.08),0 5px 12px -6px rgba(51,65,120,.23);
+  --g-active:inset 0 1.5px 0 #fff,inset 0 8px 14px -8px rgba(255,255,255,.95),inset 0 -8px 14px -10px rgba(55,48,163,.12),inset 0 -1px 0 rgba(255,255,255,.8),0 1px 2px rgba(15,23,42,.06),0 6px 16px -8px rgba(55,48,163,.26);
+  --g-primary:linear-gradient(rgba(110,116,245,.94),rgba(72,138,246,.9));
+  --g-primary-sh:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -2px 6px rgba(30,27,75,.18),0 6px 14px -8px rgba(79,70,229,.38);
   --ink:#5b3f33;--ink2:#8a6a5a;--accent:#ff8a65;--accent-d:#e8673f;
   --card:rgba(255,251,246,.86);--line:rgba(140,95,70,.14);--shadow:0 10px 30px rgba(120,70,40,.18);
 }
@@ -54,15 +63,21 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 #adopt{margin-top:10px;width:100%;border:none;border-radius:14px;padding:10px;font:inherit;font-weight:600;color:#fff;background:linear-gradient(135deg,#ffa07a,#ff7a6b);cursor:pointer;box-shadow:0 6px 14px rgba(255,122,107,.35)}
 #adopt:hover{filter:brightness(1.05)}#adopt:active{transform:scale(.98)}
 
-#toolbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:8px}
-.tool{width:60px;height:60px;border:none;border-radius:16px;background:transparent;font:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;transition:all .18s;position:relative}
-.tool .ic{font-size:22px;line-height:1}
-.tool .lb{font-size:11px;white-space:nowrap}
-.tool:hover{background:rgba(255,255,255,.95);transform:translateY(-2px)}
-.tool.active{background:linear-gradient(135deg,#ffa07a,#ff7a6b);color:#fff;box-shadow:0 6px 14px rgba(255,122,107,.4);transform:translateY(-3px)}
-.tool kbd{position:absolute;top:4px;right:6px;font-size:9px;opacity:.45;font-family:inherit}
-.sep{width:1px;height:38px;background:var(--line);margin:0 4px}
-#hint{position:fixed;left:50%;bottom:98px;transform:translateX(-50%);font-size:12px;color:var(--ink);background:rgba(255,255,255,.78);padding:5px 14px;border-radius:99px;white-space:nowrap;box-shadow:0 4px 12px rgba(120,70,40,.1)}
+/* 毛玻璃面板：半透明白 + 模糊提饱和 + 颗粒 + 左上高光 + 多层内外阴影（参考本地自测工作台） */
+.glass{background:var(--lg-sheen),var(--lg-grain),rgba(255,255,255,.36);backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);-webkit-backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);
+  border:none;border-radius:22px;box-shadow:var(--lg-inner),var(--lg-depth);color:var(--g-txt);font-family:-apple-system,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif}
+.ico{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#toolbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:7px}
+.tool{width:58px;height:56px;border:none;border-radius:14px;background:transparent;font:inherit;color:var(--g-mut);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:background .18s,color .18s,box-shadow .18s,transform .18s;position:relative}
+.tool .ic{line-height:0}
+.tool .lb{font-size:11px;white-space:nowrap;letter-spacing:.2px}
+.tool:hover{background:rgba(255,255,255,.5);color:var(--g-txt);box-shadow:var(--g-btn)}
+.tool:active{transform:translateY(1px)}
+.tool.active{background:rgba(255,255,255,.72);color:var(--g-indigo);font-weight:600;box-shadow:var(--g-active)}
+.tool kbd{position:absolute;top:4px;right:5px;font-size:9px;line-height:1;color:var(--g-mut);opacity:.55;font-family:"SF Mono",ui-monospace,Menlo,monospace}
+.tool.active kbd{color:var(--g-indigo)}
+.sep{width:1px;height:34px;background:rgba(15,23,42,.08);margin:0 5px}
+#hint{position:fixed;left:50%;bottom:94px;transform:translateX(-50%);font-size:12px;color:var(--g-mut);background:var(--lg-sheen),rgba(255,255,255,.5);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);padding:5px 14px;border-radius:99px;white-space:nowrap;box-shadow:var(--g-btn)}
 
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .bubble,.ntag{position:absolute;left:0;top:0;will-change:transform}
@@ -74,8 +89,8 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 .ntag{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(91,63,51,.85);color:#fff;opacity:0;transition:opacity .2s;white-space:nowrap}
 .ntag.show{opacity:1}
 
-#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:10}
-.toast{background:rgba(91,63,51,.9);color:#fff;font-size:13px;padding:7px 16px;border-radius:99px;box-shadow:var(--shadow);animation:tin .35s ease,tout .4s ease 2.8s forwards;white-space:nowrap}
+#toast{position:fixed;left:50%;top:82px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:10}
+.toast{background:rgba(30,35,60,.62);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);color:#fff;font-size:13px;padding:7px 16px;border-radius:99px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 20px -8px rgba(30,35,60,.45);animation:tin .35s ease,tout .4s ease 2.8s forwards;white-space:nowrap}
 @keyframes tin{from{opacity:0;transform:translateY(-10px)}}
 @keyframes tout{to{opacity:0;transform:translateY(-8px)}}
 
@@ -99,13 +114,29 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 @keyframes bounce{to{transform:translateY(-14px) rotate(8deg)}}
 
 #status{position:fixed;left:18px;top:16px;padding:7px;display:flex;gap:6px;border-radius:99px}
+#status.glass{border-radius:99px}
+#status.glass .chip{background:rgba(255,255,255,.55);border:none;color:var(--g-txt);box-shadow:var(--g-btn);padding:3px 10px}
+#status.glass .chip b{color:var(--g-indigo)}
 /* 时间条 */
-#timebar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;border-radius:99px;z-index:6}
-#timebar .tbIc{font-size:15px}
-#timebar b{font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink);min-width:42px;text-align:center}
-#tbRange{width:min(260px,34vw);accent-color:var(--accent);cursor:pointer;height:4px}
-#tbNow{border:none;border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;background:#f3e6dc;color:var(--ink)}
-#tbNow.on{background:linear-gradient(135deg,#ffa07a,#ff7a6b);color:#fff}
+#timebar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 10px;z-index:6}
+#timebar .tbIc{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;color:var(--g-indigo);background:rgba(255,255,255,.6);box-shadow:var(--g-btn)}
+#timebar .tbIc .ico{width:18px;height:18px}
+.tbTrack{display:flex;flex-direction:column;gap:3px;padding-top:2px}
+.tbTicks{display:flex;justify-content:space-between;font-size:9.5px;color:var(--g-mut);font-variant-numeric:tabular-nums;padding:0 2px;opacity:.85}
+#tbLabel{font-variant-numeric:tabular-nums;font-size:16px;font-weight:600;color:var(--g-txt);min-width:50px;text-align:center;letter-spacing:.3px}
+/* 时间轴：轨道画成一天的天色（深夜蓝 → 清晨 → 天空蓝 → 晚霞 → 深夜） */
+#tbRange{-webkit-appearance:none;appearance:none;width:min(300px,34vw);height:8px;border-radius:99px;margin:0;cursor:pointer;outline:none;
+  background:linear-gradient(90deg,#2f3366 0%,#3d3f7a 21%,#f2a58e 27.5%,#f7d3a8 30%,#9fd2f2 36%,#8cc8ef 62%,#f8c79a 71%,#f09a82 76%,#5b4f8f 81%,#2f3366 100%);
+  box-shadow:inset 0 1px 2px rgba(15,23,42,.25),inset 0 -1px 0 rgba(255,255,255,.5)}
+#tbRange::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0%,#f1f3fb 60%,#e3e7f5 100%);
+  box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(79,70,229,.35),0 4px 10px -2px rgba(51,65,120,.45);transition:transform .15s}
+#tbRange:active::-webkit-slider-thumb{transform:scale(1.12)}
+#tbRange::-moz-range-thumb{width:20px;height:20px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(79,70,229,.35),0 4px 10px -2px rgba(51,65,120,.45)}
+#tbNow{display:flex;align-items:center;gap:6px;border:none;border-radius:999px;padding:7px 14px 7px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--g-mut);
+  background:radial-gradient(90px 46px at 16% 0%,rgba(255,255,255,.95),rgba(255,255,255,0) 72%),linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.3));box-shadow:var(--g-btn);transition:all .18s}
+#tbNow .ico{width:15px;height:15px}
+#tbNow:hover{color:var(--g-txt)}
+#tbNow.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
 #filters{display:flex;flex-wrap:wrap;gap:5px;padding:0 4px 10px}
 .fchip{border:1px solid var(--line);background:rgba(255,255,255,.7);color:var(--ink2);font:inherit;font-size:11px;padding:4px 9px;border-radius:99px;cursor:pointer;transition:all .15s}
 .fchip:hover{background:#fff}
@@ -184,8 +215,8 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 <div id="scene"></div>
 <div id="labels"></div>
 
-<div id="status" class="panel"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span></div>
-<div id="timebar" class="panel" title="拖动调整时间；点「现在」回到实时"><span class="tbIc" id="tbIc">🕒</span><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button">现在</button></div>
+<div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span></div>
+<div id="timebar" class="glass" title="拖动调整时间；点「实时」回到现在"><span class="tbIc" id="tbIc"></span><div class="tbTrack"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><div class="tbTicks"><i>0</i><i>6</i><i>12</i><i>18</i><i>24</i></div></div><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span><span id="tbNowLb">实时</span></button></div>
 
 <aside id="side" class="panel">
   <header><h2>🐾 家里的毛孩子</h2><small id="petCount">0 / 10</small></header>
@@ -195,20 +226,20 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 </aside>
 
 <div id="hint"></div>
-<nav id="toolbar" class="panel">
-  <button class="tool active" data-mode="hand" title="撸毛 / 拎起来 (1)"><kbd>1</kbd><span class="ic">✋</span><span class="lb">撸毛</span></button>
-  <button class="tool" data-mode="feed" title="投喂 (2)"><kbd>2</kbd><span class="ic">🍖</span><span class="lb">投喂</span></button>
-  <button class="tool" data-mode="ball" title="扔毛线球 (3)"><kbd>3</kbd><span class="ic">🧶</span><span class="lb">毛线球</span></button>
-  <button class="tool" data-mode="laser" title="激光笔 (4)"><kbd>4</kbd><span class="ic">🔴</span><span class="lb">激光笔</span></button>
+<nav id="toolbar" class="glass">
+  <button class="tool active" data-mode="hand" title="撸毛 / 拎起来 (1)"><kbd>1</kbd><span class="ic" data-i="hand"></span><span class="lb">撸毛</span></button>
+  <button class="tool" data-mode="feed" title="投喂 (2)"><kbd>2</kbd><span class="ic" data-i="bone"></span><span class="lb">投喂</span></button>
+  <button class="tool" data-mode="ball" title="扔毛线球 (3)"><kbd>3</kbd><span class="ic" data-i="yarn"></span><span class="lb">毛线球</span></button>
+  <button class="tool" data-mode="laser" title="激光笔 (4)"><kbd>4</kbd><span class="ic" data-i="laser"></span><span class="lb">激光笔</span></button>
   <div class="sep"></div>
-  <button class="tool" data-act="gather" title="集合拍照 (G)"><kbd>G</kbd><span class="ic">📣</span><span class="lb">集合</span></button>
-  <button class="tool" data-act="photo" title="拍照 (P)"><kbd>P</kbd><span class="ic">📸</span><span class="lb">拍照</span></button>
-  <button class="tool" data-act="book" title="日记和相册 (J)"><kbd>J</kbd><span class="ic">📔</span><span class="lb">日记</span></button>
-  <button class="tool" data-act="night" title="昼夜切换 (N)"><kbd>N</kbd><span class="ic" id="nightIc">🌙</span><span class="lb" id="nightLb">入夜</span></button>
-  <button class="tool" data-act="weather" title="换天气 (W)"><kbd>W</kbd><span class="ic" id="wxIc">☀️</span><span class="lb" id="wxLb">晴天</span></button>
-  <button class="tool" data-act="tour" title="自动巡游 (T)"><kbd>T</kbd><span class="ic">🎠</span><span class="lb">巡游</span></button>
-  <button class="tool" data-act="sound" title="声音 (M)"><kbd>M</kbd><span class="ic" id="sndIc">🔊</span><span class="lb">声音</span></button>
-  <button class="tool" id="sideToggle" data-act="list"><span class="ic">🐾</span><span class="lb">毛孩</span></button>
+  <button class="tool" data-act="gather" title="集合拍照 (G)"><kbd>G</kbd><span class="ic" data-i="megaphone"></span><span class="lb">集合</span></button>
+  <button class="tool" data-act="photo" title="拍照 (P)"><kbd>P</kbd><span class="ic" data-i="camera"></span><span class="lb">拍照</span></button>
+  <button class="tool" data-act="book" title="日记和相册 (J)"><kbd>J</kbd><span class="ic" data-i="book"></span><span class="lb">日记</span></button>
+  <button class="tool" data-act="night" title="昼夜切换 (N)"><kbd>N</kbd><span class="ic" id="nightIc" data-i="moon"></span><span class="lb" id="nightLb">入夜</span></button>
+  <button class="tool" data-act="weather" title="换天气 (W)"><kbd>W</kbd><span class="ic" id="wxIc" data-i="sun"></span><span class="lb" id="wxLb">晴天</span></button>
+  <button class="tool" data-act="tour" title="自动巡游 (T)"><kbd>T</kbd><span class="ic" data-i="tour"></span><span class="lb">巡游</span></button>
+  <button class="tool" data-act="sound" title="声音 (M)"><kbd>M</kbd><span class="ic" id="sndIc" data-i="vol"></span><span class="lb">声音</span></button>
+  <button class="tool" id="sideToggle" data-act="list"><span class="ic" data-i="paw"></span><span class="lb">毛孩</span></button>
 </nav>
 
 <div id="toast"></div>
@@ -2485,6 +2516,30 @@ function recruitLaser(){
    UI
    ===================================================================== */
 const $=id=>document.getElementById(id);
+// 线条图标（24 栅格、圆角描边，跟着文字颜色走）
+const ICONS={
+  hand:'<path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+  bone:'<path d="M17 10c.7-.7 1.69 0 2.5 0a2.5 2.5 0 1 0 0-5 .5.5 0 0 1-.5-.5 2.5 2.5 0 1 0-5 0c0 .81.7 1.8 0 2.5l-7 7c-.7.7-1.69 0-2.5 0a2.5 2.5 0 0 0 0 5c.28 0 .5.22.5.5a2.5 2.5 0 1 0 5 0c0-.81-.7-1.8 0-2.5Z"/>',
+  yarn:'<circle cx="12" cy="12" r="8.5"/><path d="M5.6 6.6c4.2 1 7.6 4.6 8.6 11.6M3.7 11c4 .6 7.3 3.5 8.1 9.4M9.4 3.8c3.6 2 6 5.8 6.4 10.6M14.2 3.9c2.2 1.7 3.8 4.5 4.3 7.9"/>',
+  laser:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>',
+  megaphone:'<path d="m3 11 16-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.2"/>',
+  book:'<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M9 7h7"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  sunset:'<path d="M12 10V2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M16 18a4 4 0 0 0-8 0"/><path d="m16 6-4 4-4-4"/>',
+  cloud:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  rain:'<path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M16 14v6M8 14v6M12 16v6"/>',
+  snow:'<path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M8 15h.01M8 19h.01M12 17h.01M12 21h.01M16 15h.01M16 19h.01"/>',
+  tour:'<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  vol:'<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+  mute:'<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/>',
+  paw:'<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.05Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  back:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+};
+function setIcon(el,name){if(!el||el.dataset.i===name&&el.firstChild)return;el.dataset.i=name;el.innerHTML=`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||''}</svg>`;}
+document.querySelectorAll('[data-i]').forEach(el=>setIcon(el,el.dataset.i));
 const patEl=$('patCount'),petListEl=$('petList'),petCountEl=$('petCount'),hintEl=$('hint');
 const HINTS={hand:'✋ 单击撸毛 · 双击看档案 · 按住拖动拎起来 · 拖空白处转视角',feed:'🍖 点地板放饭盆 · 直接点毛孩子喂零食',ball:'🧶 点地板扔毛线球，看谁先追到',laser:'🔴 移动鼠标，红点在哪猫猫就扑哪'};
 function toast(msg){const el=document.createElement('div');el.className='toast';el.textContent=msg;$('toast').appendChild(el);setTimeout(()=>el.remove(),3400);}
@@ -2512,7 +2567,7 @@ let tod=realTod(),todTarget=null;
 const TIME={live:true,uiT:0};
 function fmtTod(t){const h=Math.floor(t)%24,m=Math.floor((t-Math.floor(t))*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
 function updTimebar(force){const r=$('tbRange');if(!r)return;if(force||document.activeElement!==r||TIME.live)r.value=(tod%24).toFixed(2);
-  $('tbLabel').textContent=fmtTod(tod);$('tbNow').classList.toggle('on',TIME.live);$('tbIc').textContent=nightOf(tod)>.5?'🌙':duskOf(tod)>.3?'🌇':'☀️';}
+  $('tbLabel').textContent=fmtTod(tod);$('tbNow').classList.toggle('on',TIME.live);$('tbNowLb').textContent=TIME.live?'实时':'回到现在';setIcon($('tbNow').querySelector('.ic'),TIME.live?'clock':'back');setIcon($('tbIc'),nightOf(tod)>.5?'moon':duskOf(tod)>.3?'sunset':'sun');}
 $('tbRange').addEventListener('input',e=>{TIME.live=false;todTarget=null;tod=+e.target.value;updTimebar();});
 $('tbNow').onclick=()=>{TIME.live=true;todTarget=null;tod=realTod();updTimebar(true);toast('🕒 回到现在的时间：'+fmtTod(tod));};
 const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -2531,7 +2586,7 @@ async function fetchRealWeather(first){if(SYNC.off&&!first)return;
     WX.real=w;WX.inten=w.kind==='rain'||w.kind==='snow'?(w.inten||1):1;
     if(Date.now()<WX.manualUntil)return;// 网页版正在手动预览别的天气
     WX.until=Date.now()+20*60000;if(w.kind!==WX.kind)setWeather(w.kind,!!first,true);else updWxButton();}catch(e){}}
-function updWxButton(){const k=WX.kind,r=WX.real;$('wxIc').textContent=WX_LABEL[k][0];$('wxLb').textContent=r&&k===r.kind&&r.label?r.label:WX_LABEL[k][1];}
+function updWxButton(){const k=WX.kind,r=WX.real;setIcon($('wxIc'),{clear:'sun',cloudy:'cloud',rain:'rain',snow:'snow'}[k]);$('wxLb').textContent=r&&k===r.kind&&r.label?r.label:WX_LABEL[k][1];}
 fetchRealWeather(true);setInterval(()=>fetchRealWeather(false),5*60000);
 function pickWeather(quiet){const r=Math.random(),pre=isWinter()?'snow':'rain';setWeather(r<.5?'clear':r<.75?'cloudy':pre,quiet);}
 function setWeather(k,quiet,keepUntil){const prev=WX.kind;WX.kind=k;if(!keepUntil)WX.until=Date.now()+rand(6,18)*60000;WX.rainNoted=false;
@@ -2570,7 +2625,7 @@ function updSky(dt){
   TIME.uiT-=dt;if(!WP&&TIME.uiT<=0){TIME.uiT=.2;updTimebar();}
   else if(todTarget!=null){const d=((todTarget-tod)%24+24)%24;const st=Math.min(d,dt*2.4);tod=(tod+st)%24;if(d<.01)todTarget=null;}
   const k=nightOf(tod),du=duskOf(tod);nightT=k;
-  const n=k>.5;if(n!==night){night=n;document.body.classList.toggle('night',n);$('nightIc').textContent=n?'☀️':'🌙';$('nightLb').textContent=n?'白天':'入夜';}
+  const n=k>.5;if(n!==night){night=n;document.body.classList.toggle('night',n);setIcon($('nightIc'),n?'sun':'moon');$('nightLb').textContent=n?'白天':'入夜';}
   // 天气
   if(Date.now()>WX.until){if(WX.real&&Date.now()-WX.real.fetched<3600000){WX.manualUntil=0;WX.until=Date.now()+20*60000;if(WX.kind!==WX.real.kind)setWeather(WX.real.kind,false,true);}else pickWeather(false);}
   const wet=WX.kind==='rain'||WX.kind==='snow';WX.p=damp(WX.p,wet?(Date.now()<WX.manualUntil?1:WX.inten):0,.6,dt);
@@ -2686,7 +2741,7 @@ $('adopt').onclick=()=>{Sound.ensure();adopt();};
 const ACTIONS={
   gather:gatherAll,photo:takePhoto,book:()=>toggleBook(),night:()=>setNight(!night),weather:cycleWeather,
   tour:()=>{controls.autoRotate=!controls.autoRotate;document.querySelector('[data-act="tour"]').classList.toggle('active',controls.autoRotate);toast(controls.autoRotate?'🎠 开始环绕巡游':'🎠 巡游结束');},
-  sound:()=>{Sound.on=!Sound.on;$('sndIc').textContent=Sound.on?'🔊':'🔇';toast(Sound.on?'🔊 声音已开启':'🔇 已静音');},
+  sound:()=>{Sound.on=!Sound.on;setIcon($('sndIc'),Sound.on?'vol':'mute');toast(Sound.on?'🔊 声音已开启':'🔇 已静音');},
   list:()=>$('side').classList.toggle('open'),
 };
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();setMode(b.dataset.mode);}));
