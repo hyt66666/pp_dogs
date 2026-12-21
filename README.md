@@ -16,7 +16,7 @@
 ## 启动 localhost:8765
 
 ```bash
-git clone https://git.xiaojukeji.com/huyaotian/pp_dogs.git
+git clone https://github.com/hyt66666/pp_dogs.git
 cd pp_dogs
 python3 server.py 8765
 ```
