@@ -656,7 +656,22 @@ const SUNBEAM={on:false,spot(){const L=LIGHT_DIR.value;
    屋子地台顶面 y=0；室外草地 GY 略低，露出一截地基
    ===================================================================== */
 const GY=-.62;
-const TREES=[];// 屋后林地里每棵树的位置和树干半径，恐龙选路时绕开
+const TREES=[];// 林子里每棵树的位置和树干半径，恐龙选路时绕开（屋后林地 + 远处森林）
+const TREE_GRID=new Map(),TG=8;
+function addTree(t){TREES.push(t);const k=Math.floor(t.x/TG)+','+Math.floor(t.z/TG);let c=TREE_GRID.get(k);if(!c)TREE_GRID.set(k,c=[]);c.push(t);}
+function treeHit(x,z,m){const R=m+2,x0=Math.floor((x-R)/TG),x1=Math.floor((x+R)/TG),z0=Math.floor((z-R)/TG),z1=Math.floor((z+R)/TG);
+  for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){const c=TREE_GRID.get(i+','+j);if(c)for(const t of c)if(Math.hypot(x-t.x,z-t.z)<t.r+m)return true;}return false;}
+const HILLS=[];// 山丘（椭圆底 + 余弦剖面，山脚平缓），恐龙能走上山坡
+const HILL_BASE=GY-.3;
+function hillY(x,z){let y=GY;for(const H of HILLS){const dx=x-H.x,dz=z-H.z;if(Math.abs(dx)>H.rx+1||Math.abs(dz)>H.rx+1)continue;const c=Math.cos(H.rot),s=Math.sin(H.rot),lx=dx*c-dz*s,lz=dx*s+dz*c,q=Math.sqrt((lx/H.rx)**2+(lz/H.rz)**2);
+  if(q<1)y=Math.max(y,HILL_BASE+H.h*(.5+.5*Math.cos(Math.PI*q)));}return y;}
+function hillSlope(x,z){const e=1.5;return Math.hypot(hillY(x+e,z)-hillY(x-e,z),hillY(x,z+e)-hillY(x,z-e))/(2*e);}
+function hillGeo(){const g=new THREE.SphereGeometry(1,28,14,0,Math.PI*2,0,Math.PI/2),P=g.attributes.position;
+  for(let i=0;i<P.count;i++){const x=P.getX(i),z=P.getZ(i),q=Math.min(1,Math.hypot(x,z));P.setY(i,.5+.5*Math.cos(Math.PI*q));}g.computeVertexNormals();return g;}
+// 远处森林里留几条朝着山丘的林间小路，恐龙顺着走进山脚
+const TRAILS=[-2.27,-2.86,2.79,-1.69,-1.11].map(a=>({sx:Math.sin(a),cz:Math.cos(a)}));
+const trailPt=(i,r,j=0)=>({x:TRAILS[i].sx*r+TRAILS[i].cz*j,z:TRAILS[i].cz*r-TRAILS[i].sx*j});
+function onTrail(x,z,w=10){for(const T of TRAILS){const al=x*T.sx+z*T.cz,pe=Math.abs(x*T.cz-z*T.sx);if(al>50&&pe<w)return true;}return false;}
 const OUT={water:null,pond:null,floaties:[],dinos:[],obst:[],ripples:[]};
 function om(geo,mat,x=0,y=0,z=0,parent=scene,cast=false){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);(OUT.meshes||(OUT.meshes=[])).push(m);return m;}
 const blobTex=canvasTex(128,128,g=>{const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.5)');gr.addColorStop(.6,'rgba(0,0,0,.25)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);});
@@ -673,8 +688,8 @@ function buildOutdoor(){
   ground.rotation.x=-Math.PI/2;ground.renderOrder=-1;OUT.ground=ground;
 
   // ---------- 远处山丘 ----------
-  const hillM=std(0x9cc98a,{roughness:1,flatShading:true});
-  [[-50,-42,22,9],[-18,-62,26,11],[22,-60,20,8],[-66,-8,18,8],[52,-40,18,7],[-60,30,20,7],[60,8,16,6]].map(([x,z,r,h])=>[x*2.6,z*2.6,r*2.8,h*2.8]).forEach(([x,z,r,h])=>{const m=om(new THREE.SphereGeometry(1,18,10,0,Math.PI*2,0,Math.PI/2),hillM,x,GY-.3,z);m.scale.set(r,h,r*.8);m.rotation.y=rand(0,3);});
+  const hillM=std(0x9cc98a,{roughness:1,flatShading:true}),HG=hillGeo();
+  [[-50,-42,22,9],[-18,-62,26,11],[22,-60,20,8],[-66,-8,18,8],[52,-40,18,7],[-60,30,20,7],[60,8,16,6]].map(([x,z,r,h])=>[x*2.6,z*2.6,r*2.8,h*2.8*.85]).forEach(([x,z,r,h])=>{const m=om(HG,hillM,x,HILL_BASE,z);m.scale.set(r,h,r*.8);m.rotation.y=rand(0,3);HILLS.push({x,z,rx:r,rz:r*.8,h,rot:m.rotation.y});});
 
   // ---------- 森林：实例化，一圈松树和圆树 ----------
   const trunkG=new THREE.CylinderGeometry(.16,.24,1,6);trunkG.translate(0,.5,0);
@@ -682,23 +697,23 @@ function buildOutdoor(){
   const ballG=new THREE.IcosahedronGeometry(1,1);
   const NT=920,trunks=new THREE.InstancedMesh(trunkG,std(0x8a5a3c,{roughness:1}),NT),cones=new THREE.InstancedMesh(coneG,std(0xffffff,{flatShading:true,roughness:.95}),NT*2),balls=new THREE.InstancedMesh(ballG,std(0xffffff,{flatShading:true,roughness:.95}),NT);
   const dm=new THREE.Object3D(),col=new THREE.Color();let nt=0,nc=0,nb=0;
-  const tree=(x,z,s)=>{
+  const tree=(x,z,s,Y=GY)=>{
     if(Math.random()<.55){// 松树
-      dm.position.set(x,GY,z);dm.rotation.set(0,rand(0,6.28),0);dm.scale.set(s,1.3*s,s);dm.updateMatrix();trunks.setMatrixAt(nt++,dm.matrix);
+      dm.position.set(x,Y,z);dm.rotation.set(0,rand(0,6.28),0);dm.scale.set(s,1.3*s,s);dm.updateMatrix();trunks.setMatrixAt(nt++,dm.matrix);
       const c=col.setHSL(.38+rand(-.03,.03),.38,.3+rand(0,.1));
-      [[1.0,1.8,2.9],[2.5,1.25,2.3]].forEach(([y,r,h])=>{dm.position.set(x,GY+y*s,z);dm.scale.set(r*s,h*s,r*s);dm.updateMatrix();cones.setMatrixAt(nc,dm.matrix);cones.setColorAt(nc++,c);});
+      [[1.0,1.8,2.9],[2.5,1.25,2.3]].forEach(([y,r,h])=>{dm.position.set(x,Y+y*s,z);dm.scale.set(r*s,h*s,r*s);dm.updateMatrix();cones.setMatrixAt(nc,dm.matrix);cones.setColorAt(nc++,c);});
     }else{// 圆树
-      dm.position.set(x,GY,z);dm.rotation.set(0,rand(0,6.28),0);dm.scale.set(1.2*s,2.1*s,1.2*s);dm.updateMatrix();trunks.setMatrixAt(nt++,dm.matrix);
-      dm.position.set(x,GY+2.9*s,z);dm.scale.set(1.6*s,1.4*s,1.6*s);dm.updateMatrix();balls.setMatrixAt(nb,dm.matrix);balls.setColorAt(nb++,col.setHSL(.27+rand(-.04,.04),.42,.4+rand(-.06,.06)));
+      dm.position.set(x,Y,z);dm.rotation.set(0,rand(0,6.28),0);dm.scale.set(1.2*s,2.1*s,1.2*s);dm.updateMatrix();trunks.setMatrixAt(nt++,dm.matrix);
+      dm.position.set(x,Y+2.9*s,z);dm.scale.set(1.6*s,1.4*s,1.6*s);dm.updateMatrix();balls.setMatrixAt(nb,dm.matrix);balls.setColorAt(nb++,col.setHSL(.27+rand(-.04,.04),.42,.4+rand(-.06,.06)));
     }};
   // 镜头在右前方（CAM_DIR），朝镜头那一侧不种树，免得大树挡在画面最前面
   const toCam=(x,z)=>(x*CAM_DIR.x+z*CAM_DIR.z)/Math.hypot(CAM_DIR.x,CAM_DIR.z);
-  for(let i=0,k=0;i<2000&&k<NT-30;i++){const a=rand(0,Math.PI*2),r=74+Math.pow(Math.random(),.8)*60,x=Math.sin(a)*r,z=Math.cos(a)*r;if(toCam(x,z)>4)continue;tree(x,z,rand(.9,1.5)*2.6*(r/100)**.35);k++;}
+  for(let i=0,k=0;i<2000&&k<NT-30;i++){const a=rand(0,Math.PI*2),r=74+Math.pow(Math.random(),.8)*60,x=Math.sin(a)*r,z=Math.cos(a)*r;if(toCam(x,z)>4||onTrail(x,z))continue;const s=rand(.9,1.5)*2.6*(r/100)**.35;tree(x,z,s,hillY(x,z)-.25);addTree({x,z,r:.32*s+.4});k++;}
   // 屋后的林地：树之间留出 8 个单位以上的空隙，恐龙在树丛里穿行
   for(let i=0,k=0;i<4000&&k<150;i++){
     const a=rand(0,Math.PI*2),r=rand(18,76),x=Math.sin(a)*r,z=Math.cos(a)*r;
-    if(x>-15&&x<28&&z>-12&&z<13)continue;if(toCam(x,z)>-4)continue;if(TREES.some(t=>Math.hypot(t.x-x,t.z-z)<8.5))continue;if(nt>=NT)break;
-    const s=rand(1.8,3.1);tree(x,z,s);TREES.push({x,z,r:.32*s+.4});k++;}
+    if(x>-15&&x<28&&z>-12&&z<13)continue;if(toCam(x,z)>-4)continue;if(treeHit(x,z,6.5))continue;if(nt>=NT)break;
+    const s=rand(1.8,3.1);tree(x,z,s);addTree({x,z,r:.32*s+.4});k++;}
   trunks.count=nt;cones.count=nc;balls.count=nb;OUT.treeMats=[cones.material,balls.material];
   [trunks,cones,balls].forEach(m=>{m.castShadow=false;m.receiveShadow=false;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;scene.add(m);});
   // 树影：和恐龙一样的平面投影（远处的树也有影子，跟着太阳转、太阳低时拉长）；模板缓冲保证重叠处不叠黑
@@ -807,11 +822,11 @@ const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const toCamD=(x,z)=>(x*CAM_DIR.x+z*CAM_DIR.z)/Math.hypot(CAM_DIR.x,CAM_DIR.z);
 // 骨点都用模型原始坐标（头朝 +z、高约 ±1）。legs:[髋x,髋y,髋z,脚x,脚z,相位]；*W 是各骨骼的权重区域
 const DINO_RIGS={
-  'stegosaurus':{zone:[26,60],h:4.0,speed:3.0,stride:3.6,amp:.3,legR:.1,
+  'stegosaurus':{zone:[24,150],home:[26,60],h:4.0,speed:3.0,stride:3.6,amp:.3,legR:.1,
     legs:[[.2,-.1,-.03,.2,-.03,0],[.19,-.18,.5,.19,.5,Math.PI],[-.2,-.1,-.03,-.2,-.03,Math.PI],[-.19,-.18,.5,-.19,.5,0]],
     body:[0,.1,.24],neck:[0,-.05,.66],head:[0,0,.8],tail1:[0,0,-.35],tail2:[0,-.05,-.68],
     neckW:(x,y,z)=>sstep(.6,.72,z),headW:(x,y,z)=>sstep(.78,.86,z),tailW:(x,y,z)=>sstep(-.3,-.42,z),tail2W:(x,y,z)=>sstep(-.62,-.74,z)},
-  'brachiosaurus':{zone:[46,70],h:12.5,speed:3.2,stride:6,amp:.22,legR:.085,
+  'brachiosaurus':{zone:[40,160],home:[46,70],h:12.5,speed:3.2,stride:6,amp:.22,legR:.085,
     legs:[[.13,-.48,-.02,.13,-.02,0],[.15,-.38,.46,.15,.46,Math.PI],[-.13,-.48,-.02,-.13,-.02,Math.PI],[-.15,-.38,.46,-.15,.46,0]],
     body:[0,-.3,.2],neck:[0,-.22,.6],head:[0,.74,.68],tail1:[0,-.38,-.28],tail2:[0,-.52,-.62],
     neckW:(x,y,z)=>sstep(.42,.56,z)*sstep(-.32,-.12,y),headW:(x,y,z)=>sstep(.62,.78,y),tailW:(x,y,z)=>sstep(-.18,-.34,z),tail2W:(x,y,z)=>sstep(-.52,-.68,z)},
@@ -864,20 +879,18 @@ async function loadDinos(){
   // 配色：按亮度映射到柔和的两色渐变（暗部 a → 亮部 b），跟屋子的奶油/薄荷/粉色调一致；高饱和的部分（剑龙背板、角）保留原色
   const plan=[
     ['brachiosaurus',{mode:0,a:0x6a8c76,b:0xd6e9d3,l:[.04,.62],s:[.5,.7]}],// 鼠尾草绿
-    ['brachiosaurus',{mode:0,a:0x6c8094,b:0xdbe6ef,l:[.04,.62],s:[.5,.7]}],// 灰蓝
     ['stegosaurus',{a:0x6f8c5c,b:0xdcebbf,c:0xd98068,d:0xffc9b0,l:[.04,.58],s:[.42,.58]}],// 嫩绿 + 珊瑚色背板
-    ['stegosaurus',{a:0x8c7a5c,b:0xf2e2c0,c:0xc98a9a,d:0xf7cfd8,l:[.04,.58],s:[.42,.58]}],// 沙黄 + 粉色背板
   ];
-  for(const [n,rc] of plan)if(DINO_SRC.has(n)){const S=DINO_SRC.get(n),R=S.R,p=dinoSpawn(S.hw,R.zone);OUT.dinos.push(new Dino(n,p.x,p.z,rc));}
+  for(const [n,rc] of plan)if(DINO_SRC.has(n)){const S=DINO_SRC.get(n),R=S.R,p=dinoSpawn(S.hw,R.home);OUT.dinos.push(new Dino(n,p.x,p.z,rc));}
 }
-// 活动区：每种恐龙一个半径环（大的离得远），只在屋子背后那一半（不会走到镜头和屋子之间挡画面）
-function dinoFree(x,z,m,Z){const r=Math.hypot(x,z);if(!(r>Z[0]&&r<Z[1]&&toCamD(x,z)<-6-m*.3))return false;for(const t of TREES)if(Math.hypot(x-t.x,z-t.z)<t.r+m)return false;return true;}
+// 活动区：每种恐龙一个半径环，一直到远处山脚；近处只在屋子背后（不走到镜头和屋子之间挡画面），离远了两侧也能去
+function dinoFree(x,z,m,Z){const r=Math.hypot(x,z);if(!(r>Z[0]&&r<Z[1]))return false;const c=toCamD(x,z);if(!(c<-6-m*.3||(r>48&&c<2)))return false;return !treeHit(x,z,m)&&hillSlope(x,z)<.6;}
 // 路上只查树和镜头那一侧（被挤出活动环的恐龙也能自己走回来），终点才要求在活动环里
 function dinoPathFree(ax,az,bx,bz,m,Z){for(let i=1;i<=16;i++){const t=i/16;if(!dinoFree(lerp(ax,bx,t),lerp(az,bz,t),m,[0,1e9]))return false;}return true;}
 function dinoSpawn(m,Z){for(let i=0;i<600;i++){const a=rand(0,6.28),r=rand(Z[0],Z[1]),x=Math.sin(a)*r,z=Math.cos(a)*r;if(dinoFree(x,z,m,Z)&&!OUT.dinos.some(d=>Math.hypot(d.root.position.x-x,d.root.position.z-z)<d.r+m+4))return V3(x,0,z);}return V3(-40,0,-40);}
 class Dino{
   constructor(name,x,z,rc){const S=DINO_SRC.get(name),R=S.R;this.name=name;this.R=R;
-    this.root=new THREE.Group();this.root.position.set(x,GY,z);scene.add(this.root);
+    this.root=new THREE.Group();this.root.rotation.order='YXZ';this.root.position.set(x,hillY(x,z),z);scene.add(this.root);this.pitch=0;
     const names=['body','neck','head','tail1','tail2',...R.legs.map((_,i)=>'leg'+i)],par={neck:'body',head:'neck',tail1:'body',tail2:'tail1'},abs={},b={};
     names.forEach(nm=>{abs[nm]=S.T(nm.startsWith('leg')?R.legs[+nm.slice(3)]:R[nm]);b[nm]=new THREE.Bone();});
     names.forEach(nm=>{const p=nm==='body'?null:(par[nm]||'body');b[nm].position.copy(abs[nm]).sub(p?abs[p]:V3());if(p)b[p].add(b[nm]);});
@@ -890,16 +903,37 @@ class Dino{
     this.b=b;this.legs=R.legs.map((L,i)=>({g:b['leg'+i],o:L[5]}));this.bodyY=b.body.position.y;
     this.speed=R.speed;this.stride=S.stride;this.r=Math.max(S.shadow[0],S.shadow[1])*.9;this.hw=S.hw;this.br=S.hw*1.5;/* 互相推开只按躯干算，按身长算会隔老远就顶住 → 原地踏步 */this.prog={t:0,d:0};
     this.heading=rand(0,6.28);this.speedNow=0;this.state='idle';this.t=rand(1,6);this.phase=0;this.seed=rand(0,10);this.headP=0;this.act=0;this.actT=0;}
+  // 远行：挑一条林间小路 → 小路入口 → 林子中段 → 山坡上，在那边逛一阵再顺原路回来；不远行就在家附近的林地里逛
+  newGoal(){const Z=this.R.zone,H=this.R.home,m=this.hw,p=this.root.position,ok=(q)=>q&&dinoFree(q.x,q.z,m,[0,1e9]);
+    const near=()=>{for(let i=0;i<200;i++){const a=rand(0,6.28),r=rand(H[0],H[1]),x=Math.sin(a)*r,z=Math.cos(a)*r;if(dinoFree(x,z,m,H))return {x,z};}return null;};
+    const onT=(i,r)=>{for(let k=0;k<12;k++){const q=trailPt(i,r+rand(-4,4),rand(-3,3));if(ok(q))return q;}return null;};
+    this.route=[];this.stay=0;
+    if(this.out!=null){const i=this.out;this.out=null;[onT(i,100),onT(i,64),near()].forEach(q=>q&&this.route.push(q));}
+    else if(Math.random()<.45){const i=Math.floor(rand(0,TRAILS.length)),pts=[onT(i,64),onT(i,96)];
+      let end=null;for(let r=Z[1]-6;r>110&&!end;r-=6)end=onT(i,r);
+      if(pts[0]&&pts[1]&&end){this.route=[pts[0],pts[1],end];this.out=i;}}
+    if(!this.route.length){const q=near();if(q)this.route.push(q);}
+    this.goalT=rand(240,420);}
   pickTarget(){const p=this.root.position;
-    for(let i=0;i<60;i++){const a=rand(0,6.28),dd=rand(6,22),x=p.x+Math.sin(a)*dd,z=p.z+Math.cos(a)*dd;
+    while(this.route&&this.route.length&&Math.hypot(this.route[0].x-p.x,this.route[0].z-p.z)<8)this.route.shift();
+    if(!this.route||!this.route.length){
+      if(this.out!=null&&(this.stay=(this.stay||0)+1)<rand(4,8)){/* 到了山上：附近逛几圈 */}
+      else this.newGoal();}
+    if(this.goalT!=null&&this.goalT<=0)this.newGoal();
+    const G=this.route&&this.route[0];
+    for(let i=0;i<100;i++){let a,dd;
+      if(G&&i<70){const gd=Math.hypot(G.x-p.x,G.z-p.z);a=Math.atan2(G.x-p.x,G.z-p.z)+rand(-1,1)*(i<35?.25:.8);dd=Math.min(rand(10,30),gd+1);}
+      else{a=rand(0,6.28);dd=rand(6,22);}
+      const x=p.x+Math.sin(a)*dd,z=p.z+Math.cos(a)*dd;
       if(dinoFree(x,z,this.hw,this.R.zone)&&dinoPathFree(p.x,p.z,x,z,this.hw,this.R.zone)&&this.clearOfDinos(p.x,p.z,x,z)){this.target={x,z};this.prog={t:0,d:0};return true;}}
+    if(G&&this.goalT!=null)this.goalT-=30;/* 朝那边走不通，早点换个地方 */
     return false;}
   // 腕龙探头：走到屋子后墙外，低下脖子往屋里看，看完再回林子
   startPeek(){const x=rand(-7,1),z=-21;/* 身长约 26，胸口离后墙留 2 个单位 */this.peek={phase:'go',tgt:{x,z},t:0};this.state='peek';}
   // 路线上（采样点）离别的恐龙至少留出两只的身体半径 + 3
   clearOfDinos(ax,az,bx,bz){for(const o of OUT.dinos){if(o===this)continue;const q=o.root.position,m=this.br+o.br+3;
       for(let i=2;i<=12;i++){const t=i/12;if(Math.hypot(lerp(ax,bx,t)-q.x,lerp(az,bz,t)-q.z)<m)return false;}}return true;}
-  update(dt,T){const p=this.root.position,b=this.b;
+  update(dt,T){const p=this.root.position,b=this.b;if(this.goalT!=null)this.goalT-=dt;
     if(this.peek){const P=this.peek;
       if(P.phase==='go'||P.phase==='back'){const dx=P.tgt.x-p.x,dz=P.tgt.z-p.z,d=Math.hypot(dx,dz),want=Math.atan2(dx,dz);
         this.heading=dampA(this.heading,want,.7,dt);const f=Math.max(0,Math.cos(wrapA(want-this.heading)));this.speedNow=damp(this.speedNow,this.speed*f*f*(d<6?.3+.12*d:1),1.2,dt);
@@ -916,6 +950,8 @@ class Dino{
       if(this.t<=0){if(this.pickTarget())this.state='walk';else this.t=2;}}
     if(this.actT>0){this.actT-=dt;if(this.actT<=0)this.act=0;}
     p.x+=Math.sin(this.heading)*this.speedNow*dt;p.z+=Math.cos(this.heading)*this.speedNow*dt;this.root.rotation.y=this.heading;
+    {const hx=Math.sin(this.heading),hz=Math.cos(this.heading),L=this.hw*1.2,up=(hillY(p.x+hx*L,p.z+hz*L)-hillY(p.x-hx*L,p.z-hz*L))/(2*L);
+      p.y=hillY(p.x,p.z);this.pitch=damp(this.pitch,-Math.atan(up)*.85,2,dt);this.root.rotation.x=this.pitch;}
     if(this.state==='walk'&&!this.peek){// 前面快撞上别的恐龙：马上换方向（找不到就先停下让它过去）
       const hx=Math.sin(this.heading),hz=Math.cos(this.heading);
       for(const o of OUT.dinos){if(o===this)continue;const dx=o.root.position.x-p.x,dz=o.root.position.z-p.z,d=Math.hypot(dx,dz);
@@ -964,7 +1000,7 @@ function rivalCheck(){for(const a of pets){if(a.hidden||a.out||a.busy())continue
 function dinoReact(dt){
   DINO_EVT.reactT-=dt;if(DINO_EVT.reactT>0)return;DINO_EVT.reactT=.5;rivalCheck();
   // 隔几分钟让一只腕龙来探头
-  DINO_EVT.t-=.5;if(DINO_EVT.t<=0&&!OUT.dinos.some(d=>d.peek)){const br=OUT.dinos.filter(d=>d.name==='brachiosaurus');if(br.length){pick(br).startPeek();DINO_EVT.t=rand(180,360);}else DINO_EVT.t=60;}
+  DINO_EVT.t-=.5;if(DINO_EVT.t<=0&&!OUT.dinos.some(d=>d.peek)){const br=OUT.dinos.filter(d=>d.name==='brachiosaurus'&&d.out==null&&Math.hypot(d.root.position.x,d.root.position.z)<75);/* 进山的那只等它回来再探头 */if(br.length){pick(br).startPeek();DINO_EVT.t=rand(180,360);}else DINO_EVT.t=60;}
   for(const p of pets){if(p.hidden||['held','jump','fall'].includes(p.state))continue;p.barkCD=(p.barkCD||0)-.5;
     let nd=null,dd=1e9;for(const d of OUT.dinos){const x=Math.hypot(d.root.position.x-p.pos.x,d.root.position.z-p.pos.z)-d.hw;if(x<dd){dd=x;nd=d;}}
     if(!nd)continue;
@@ -3081,7 +3117,7 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
