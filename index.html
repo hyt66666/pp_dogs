@@ -8,13 +8,13 @@
 :root{
   --lg-grain:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .55 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
   --lg-sheen:radial-gradient(120% 70% at 0% 0%,rgba(255,255,255,.42) 0%,rgba(255,255,255,.10) 38%,rgba(255,255,255,0) 60%);
-  --lg-depth:0 1px 2px rgba(15,23,42,.06),0 8px 16px -8px rgba(51,65,120,.18),0 24px 48px -20px rgba(51,65,120,.24),0 48px 96px -40px rgba(51,65,120,.18);
-  --lg-inner:inset 0 1.5px 0 rgba(255,255,255,1),inset 0 16px 26px -16px rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.75),inset 0 -18px 30px -22px rgba(51,65,120,.16),inset 1.5px 0 0 rgba(255,255,255,.55),inset -1px 0 0 rgba(255,255,255,.3),inset 0 0 40px rgba(255,255,255,.2);
-  --g-txt:#0f172a;--g-mut:#5b6478;--g-indigo:#3730a3;
-  --g-btn:inset 0 1px 0 #fff,inset 0 6px 10px -6px rgba(255,255,255,.95),inset 0 -6px 10px -8px rgba(51,65,120,.15),inset 0 -1px 0 rgba(255,255,255,.7),0 1px 2px rgba(15,23,42,.08),0 5px 12px -6px rgba(51,65,120,.23);
-  --g-active:inset 0 1.5px 0 #fff,inset 0 8px 14px -8px rgba(255,255,255,.95),inset 0 -8px 14px -10px rgba(55,48,163,.12),inset 0 -1px 0 rgba(255,255,255,.8),0 1px 2px rgba(15,23,42,.06),0 6px 16px -8px rgba(55,48,163,.26);
-  --g-primary:linear-gradient(rgba(110,116,245,.94),rgba(72,138,246,.9));
-  --g-primary-sh:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -2px 6px rgba(30,27,75,.18),0 6px 14px -8px rgba(79,70,229,.38);
+  --lg-depth:0 1px 2px rgba(90,50,30,.06),0 8px 16px -8px rgba(120,70,40,.18),0 24px 48px -20px rgba(120,70,40,.24),0 48px 96px -40px rgba(120,70,40,.18);
+  --lg-inner:inset 0 1.5px 0 rgba(255,255,255,1),inset 0 16px 26px -16px rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.75),inset 0 -18px 30px -22px rgba(120,70,40,.16),inset 1.5px 0 0 rgba(255,255,255,.55),inset -1px 0 0 rgba(255,255,255,.3),inset 0 0 40px rgba(255,255,255,.2);
+  --g-txt:#5b3f33;--g-mut:#8a6a5a;--g-indigo:#e8673f;
+  --g-btn:inset 0 1px 0 #fff,inset 0 6px 10px -6px rgba(255,255,255,.95),inset 0 -6px 10px -8px rgba(120,70,40,.15),inset 0 -1px 0 rgba(255,255,255,.7),0 1px 2px rgba(90,50,30,.08),0 5px 12px -6px rgba(120,70,40,.23);
+  --g-active:inset 0 1.5px 0 #fff,inset 0 8px 14px -8px rgba(255,255,255,.95),inset 0 -8px 14px -10px rgba(200,90,50,.12),inset 0 -1px 0 rgba(255,255,255,.8),0 1px 2px rgba(90,50,30,.06),0 6px 16px -8px rgba(200,90,50,.28);
+  --g-primary:linear-gradient(135deg,rgba(255,168,122,.96),rgba(255,118,104,.94));
+  --g-primary-sh:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -2px 6px rgba(150,60,30,.2),0 6px 14px -8px rgba(232,103,63,.45);
   --ink:#5b3f33;--ink2:#8a6a5a;--accent:#ff8a65;--accent-d:#e8673f;
   --card:rgba(255,251,246,.86);--line:rgba(140,95,70,.14);--shadow:0 10px 30px rgba(120,70,40,.18);
 }
@@ -64,7 +64,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 #adopt:hover{filter:brightness(1.05)}#adopt:active{transform:scale(.98)}
 
 /* 毛玻璃面板：半透明白 + 模糊提饱和 + 颗粒 + 左上高光 + 多层内外阴影（参考本地自测工作台） */
-.glass{background:var(--lg-sheen),var(--lg-grain),rgba(255,255,255,.36);backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);-webkit-backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);
+.glass{background:var(--lg-sheen),var(--lg-grain),rgba(255,248,240,.42);backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);-webkit-backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);
   border:none;border-radius:22px;box-shadow:var(--lg-inner),var(--lg-depth);color:var(--g-txt);font-family:-apple-system,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif}
 .ico{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #toolbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:7px}
@@ -76,7 +76,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 .tool.active{background:rgba(255,255,255,.72);color:var(--g-indigo);font-weight:600;box-shadow:var(--g-active)}
 .tool kbd{position:absolute;top:4px;right:5px;font-size:9px;line-height:1;color:var(--g-mut);opacity:.55;font-family:"SF Mono",ui-monospace,Menlo,monospace}
 .tool.active kbd{color:var(--g-indigo)}
-.sep{width:1px;height:34px;background:rgba(15,23,42,.08);margin:0 5px}
+.sep{width:1px;height:34px;background:rgba(90,50,30,.08);margin:0 5px}
 #hint{position:fixed;left:50%;bottom:94px;transform:translateX(-50%);font-size:12px;color:var(--g-mut);background:var(--lg-sheen),rgba(255,255,255,.5);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);padding:5px 14px;border-radius:99px;white-space:nowrap;box-shadow:var(--g-btn)}
 
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -90,7 +90,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 .ntag.show{opacity:1}
 
 #toast{position:fixed;left:50%;top:82px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:10}
-.toast{background:rgba(30,35,60,.62);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);color:#fff;font-size:13px;padding:7px 16px;border-radius:99px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 20px -8px rgba(30,35,60,.45);animation:tin .35s ease,tout .4s ease 2.8s forwards;white-space:nowrap}
+.toast{background:rgba(91,63,51,.62);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);color:#fff;font-size:13px;padding:7px 16px;border-radius:99px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 20px -8px rgba(91,63,51,.45);animation:tin .35s ease,tout .4s ease 2.8s forwards;white-space:nowrap}
 @keyframes tin{from{opacity:0;transform:translateY(-10px)}}
 @keyframes tout{to{opacity:0;transform:translateY(-8px)}}
 
@@ -127,16 +127,41 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 /* 时间轴：轨道画成一天的天色（深夜蓝 → 清晨 → 天空蓝 → 晚霞 → 深夜） */
 #tbRange{-webkit-appearance:none;appearance:none;width:min(300px,34vw);height:8px;border-radius:99px;margin:0;cursor:pointer;outline:none;
   background:linear-gradient(90deg,#2f3366 0%,#3d3f7a 21%,#f2a58e 27.5%,#f7d3a8 30%,#9fd2f2 36%,#8cc8ef 62%,#f8c79a 71%,#f09a82 76%,#5b4f8f 81%,#2f3366 100%);
-  box-shadow:inset 0 1px 2px rgba(15,23,42,.25),inset 0 -1px 0 rgba(255,255,255,.5)}
-#tbRange::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0%,#f1f3fb 60%,#e3e7f5 100%);
-  box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(79,70,229,.35),0 4px 10px -2px rgba(51,65,120,.45);transition:transform .15s}
+  box-shadow:inset 0 1px 2px rgba(90,50,30,.25),inset 0 -1px 0 rgba(255,255,255,.5)}
+#tbRange::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0%,#fff6ef 60%,#fbe6d8 100%);
+  box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45);transition:transform .15s}
 #tbRange:active::-webkit-slider-thumb{transform:scale(1.12)}
-#tbRange::-moz-range-thumb{width:20px;height:20px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(79,70,229,.35),0 4px 10px -2px rgba(51,65,120,.45)}
+#tbRange::-moz-range-thumb{width:20px;height:20px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45)}
 #tbNow{display:flex;align-items:center;gap:6px;border:none;border-radius:999px;padding:7px 14px 7px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--g-mut);
   background:radial-gradient(90px 46px at 16% 0%,rgba(255,255,255,.95),rgba(255,255,255,0) 72%),linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.3));box-shadow:var(--g-btn);transition:all .18s}
 #tbNow .ico{width:15px;height:15px}
 #tbNow:hover{color:var(--g-txt)}
 #tbNow.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
+/* 右侧宠物列表：同一套毛玻璃 */
+#side.glass{padding:14px 10px 10px;border-radius:22px}
+#side.glass header{align-items:center;padding:2px 6px 12px}
+#side.glass header h2{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600;color:var(--g-txt);margin:0}
+#side.glass header h2 .ico{width:18px;height:18px;color:var(--g-indigo)}
+#side.glass header small{color:var(--g-mut);font-variant-numeric:tabular-nums;background:rgba(255,255,255,.55);padding:2px 8px;border-radius:99px;box-shadow:var(--g-btn)}
+#side.glass #filters{gap:6px;padding:0 4px 10px}
+#side.glass .fchip{border:none;color:var(--g-mut);font-size:12px;padding:5px 11px;background:radial-gradient(60px 30px at 16% 0%,rgba(255,255,255,.9),rgba(255,255,255,0) 72%),linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.28));box-shadow:var(--g-btn)}
+#side.glass .fchip em{font-style:normal;font-variant-numeric:tabular-nums;margin-left:5px;opacity:.6}
+#side.glass .fchip:hover{color:var(--g-txt)}
+#side.glass .fchip.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
+#side.glass .fchip.on em{opacity:.85}
+#side.glass #petList::-webkit-scrollbar-thumb{background:rgba(120,70,40,.18)}
+#side.glass .pet-card{background:rgba(255,255,255,.42);border:none;border-radius:16px;color:var(--g-txt);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.4),0 1px 2px rgba(90,50,30,.05);transition:background .15s,box-shadow .15s,transform .15s}
+#side.glass .pet-card:hover{transform:none;background:rgba(255,255,255,.62);box-shadow:var(--g-btn)}
+#side.glass .pet-card.sel{background:rgba(255,255,255,.78);box-shadow:var(--g-active),0 0 0 1.5px rgba(255,122,107,.7)}
+#side.glass .avatar{border-radius:13px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 6px rgba(90,50,30,.12),0 2px 6px -2px rgba(120,70,40,.3)}
+#side.glass .r1 b{font-weight:600}
+#side.glass .tag{background:rgba(255,138,101,.14);color:var(--g-indigo)}
+#side.glass .spc,#side.glass .st{color:var(--g-mut)}
+#side.glass .bar i{background:rgba(120,70,40,.1);box-shadow:inset 0 1px 1px rgba(90,50,30,.08)}
+#side.glass .bar.h u{background:linear-gradient(90deg,#fbbf77,#f59e57)}#side.glass .bar.e u{background:linear-gradient(90deg,#7dd3fc,#60a5fa)}#side.glass .bar.j u{background:linear-gradient(90deg,#f9a8d4,#f472b6)}
+#side.glass #adopt{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;padding:10px;font-weight:600;background:var(--g-primary);box-shadow:var(--g-primary-sh)}
+#side.glass #adopt .ico{width:17px;height:17px;stroke-width:2.2}
+
 #filters{display:flex;flex-wrap:wrap;gap:5px;padding:0 4px 10px}
 .fchip{border:1px solid var(--line);background:rgba(255,255,255,.7);color:var(--ink2);font:inherit;font-size:11px;padding:4px 9px;border-radius:99px;cursor:pointer;transition:all .15s}
 .fchip:hover{background:#fff}
@@ -218,11 +243,11 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 <div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span></div>
 <div id="timebar" class="glass" title="拖动调整时间；点「实时」回到现在"><span class="tbIc" id="tbIc"></span><div class="tbTrack"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><div class="tbTicks"><i>0</i><i>6</i><i>12</i><i>18</i><i>24</i></div></div><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span><span id="tbNowLb">实时</span></button></div>
 
-<aside id="side" class="panel">
-  <header><h2>🐾 家里的毛孩子</h2><small id="petCount">0 / 10</small></header>
+<aside id="side" class="glass">
+  <header><h2><span class="ic" data-i="paw"></span>家里的毛孩子</h2><small id="petCount">0 / 10</small></header>
   <div id="filters"></div>
   <div id="petList"></div>
-  <button id="adopt">＋ 领养一只新毛孩</button>
+  <button id="adopt"><span class="ic" data-i="plus"></span>领养一只新毛孩</button>
 </aside>
 
 <div id="hint"></div>
@@ -2536,6 +2561,7 @@ const ICONS={
   mute:'<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/>',
   paw:'<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.05Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
   back:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
 };
 function setIcon(el,name){if(!el||el.dataset.i===name&&el.firstChild)return;el.dataset.i=name;el.innerHTML=`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||''}</svg>`;}
@@ -2835,7 +2861,7 @@ function toggleFilter(key){
 }
 function applyFilter(){
   document.querySelectorAll('#filters .fchip').forEach(b=>{const k=b.dataset.sp,n=k==='all'?pets.length:pets.filter(p=>p.species===k).length;
-    b.classList.toggle('on',k==='all'?!shownSp.size:shownSp.has(k));const base=k==='all'?'全部':FILTERS.find(f=>f[0]===k).slice(1).join(' ');b.textContent=`${base} ${n}`;});
+    b.classList.toggle('on',k==='all'?!shownSp.size:shownSp.has(k));const base=k==='all'?'全部':FILTERS.find(f=>f[0]===k)[2];b.innerHTML='';b.append(base);const c=document.createElement('em');c.textContent=n;b.append(c);});
   for(const p of pets)setPetHidden(p,shownSp.size>0&&!shownSp.has(p.species));
   refreshCards();
 }

@@ -28,4 +28,4 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 - 日记本 + 相册：工具栏 📔 / J 键；有趣时刻 `autoPhoto()` 自动拍（10 分钟最多一张）。
 - 改代码的坑：别在一行代码中间插 `// 注释`（会把后面的代码吞掉，之前吞掉过地台和探头逻辑）；行内注释用 `/* */`。改完跑语法检查。
 - 改完刷新页面即可生效；重启服务用 `launchctl kickstart -k gui/$(id -u)/com.local.pet-cafe`。
-- 网页 UI 风格：毛玻璃（参考本地自测工作台 8650）。令牌在 `:root` 的 `--lg-*`/`--g-*`，面板加 `.glass`；工具栏图标是 `ICONS` 里的线条 SVG，用 `<span class="ic" data-i="名字">` + `setIcon(el,名字)`，动态切换（入夜/天气/声音/时间条）也只能走 `setIcon`，别再塞 emoji 文本。
+- 网页 UI 风格：毛玻璃质感（结构参考本地自测工作台 8650），但配色用我们自己的暖色（奶油底、棕色字 `--g-txt`、橙色强调 `--g-indigo`/`--g-primary`，变量名保留历史叫法），别换回蓝紫。侧栏、工具栏、时间条、状态条都是 `.glass`。令牌在 `:root` 的 `--lg-*`/`--g-*`，面板加 `.glass`；工具栏图标是 `ICONS` 里的线条 SVG，用 `<span class="ic" data-i="名字">` + `setIcon(el,名字)`，动态切换（入夜/天气/声音/时间条）也只能走 `setIcon`，别再塞 emoji 文本。
