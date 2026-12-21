@@ -42,6 +42,9 @@ DEL=$(git ls-remote "$URL" 'refs/notes/*' | awk '{print ":"$2}')
 git push "$URL" main:main $DEL
 sleep 5
 cd "$REPO"
-EXTRA=$(git ls-remote "$URL" | awk '{print $2}' | grep -v -e '^HEAD$' -e '^refs/heads/main$' || true)
+REFS=""
+for i in 1 2 3 4; do REFS=$(git ls-remote "$URL" 2>/dev/null) && [ -n "$REFS" ] && break; REFS=""; sleep 5; done
+if [ -z "$REFS" ]; then echo "⚠️ 推送已完成，但连不上 GitHub 复查远程，请稍后再跑一次本脚本确认"; exit 1; fi
+EXTRA=$(echo "$REFS" | awk '{print $2}' | grep -v -e '^HEAD$' -e '^refs/heads/main$' || true)
 if [ -n "$EXTRA" ]; then echo "⚠️ 远程上还有这些引用，请检查："; echo "$EXTRA"; exit 1; fi
 echo "✅ 推好了，远程只有 main"
