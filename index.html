@@ -81,8 +81,8 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .bubble,.ntag{position:absolute;left:0;top:0;will-change:transform}
-.bubble{background:#fff;color:var(--ink);font-size:13px;padding:5px 11px;border-radius:14px;box-shadow:0 4px 12px rgba(100,60,30,.2);white-space:nowrap;opacity:0;transition:opacity .25s}
-.bubble:after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
+.bubble{background:rgba(255,255,255,.94);color:var(--ink);font-size:11px;line-height:1.35;padding:3px 8px;border-radius:10px;box-shadow:0 2px 8px rgba(100,60,30,.18);white-space:nowrap;opacity:0;transition:opacity .25s}
+.bubble:after{content:"";position:absolute;left:50%;bottom:-4px;margin-left:-4px;border:4px solid transparent;border-bottom:0;border-top-color:rgba(255,255,255,.94)}
 .bubble.show{opacity:1}
 .bubble span{display:inline-block;animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
 @keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
@@ -1326,6 +1326,10 @@ const TRAITS={
   aloof:{label:'高冷',sleepy:1.15,playful:.7,social:.4,greedy:1,aloof:true},
   curious:{label:'好奇宝宝',sleepy:.9,playful:1.3,social:1.3,greedy:1.1},
 };
+// 说话频率：主人互动（撸、拎、喂零食、拍照）马上回应；其余自言自语限流——每只 25~50 秒最多一句，屏幕上最多 2 个气泡，两句之间至少隔 4 秒
+const SAY_NOW=new Set(['pet','held','held2','drop','treat','pose','newbie']),CHAT={last:-99};
+function chatOk(p){const t=performance.now()/1000;if(t<(p.chatNext||0)||t-CHAT.last<4)return false;let n=0;for(const q of pets)if(q.bubbleT>0)n++;if(n>=2)return false;
+  p.chatNext=t+rand(25,50);CHAT.last=t;return true;}
 const SAY={
   cat:{pet:['喵~♡','呼噜呼噜…','再摸摸嘛','(=^･ω･^=)','蹭蹭~'],hungry:['饿饿…喵','开饭了吗?','肚子咕咕'],eat:['吧唧吧唧','好次!','香!'],full:['吃饱啦~','嗝~'],wake:['嗯…?','谁吵本喵'],held:['放我下来喵!','我是液体~','诶诶诶?!'],held2:['喵呜!!(挣扎)','再不放我咬你了'],drop:['哼!','吓死喵了','落地成功'],play:['看我的!','喵呜!','冲!'],idle:['喵?','…','今天也很可爱','( ˘ω˘ )'],greet:['闻闻~','你好呀','♪'],perch:['高处真好','俯视人类'],pose:['茄子~','拍好看点'],annoyed:['哼!','不理你了'],treat:['小鱼干!','还要还要'],newbie:['这里就是新家吗?','喵~大家好'],roll:['晒晒肚皮~','咕噜咕噜…'],scratch:['痒痒…','挠挠'],hiss:['哈——!!','离本喵远点!'],groomO:['别动，帮你舔舔','毛都乱了'],play:['来抓我呀!','喵呜~冲!'],cuddle:['借我靠一下','暖和~'],flee:['溜了溜了'],sniffP:['闻闻'],caught:['抓到你啦!']},
   dog:{pet:['汪!♡','最喜欢你了!','摸摸头~','(ᵔᴥᵔ)','尾巴停不下来'],hungry:['饭饭!','好饿好饿','汪?(看饭盆)'],eat:['香香!','吃吃吃!','好吃到转圈'],full:['饱饱!','还能吃…吗'],wake:['汪?','早上好!'],held:['飞起来啦!','汪?!'],held2:['腿够不着地了','放下放下!'],drop:['再来一次!','汪呜~'],play:['球!球!','冲鸭!','汪汪汪!'],idle:['汪?','嗷呜~','(歪头)'],greet:['一起玩!','闻闻屁屁','♪'],perch:['我在沙发上!'],pose:['汪!(看镜头)','笑一个~'],annoyed:['呜…','委屈'],treat:['肉干!!','坐下了给我吧'],newbie:['汪!新朋友们好!','这里好香!'],roll:['摸摸肚子!','翻肚皮~'],scratch:['挠挠挠'],play:['来玩追追!','汪!一起跑!'],flee:['呜…好凶','我走我走'],sniffP:['闻闻屁屁','嗯，是朋友的味道'],cuddle:['一起睡~'],spin:['尾巴别跑!','转圈圈~'],hiss:['汪!'],groomO:['舔舔'],caught:['抓到啦汪!']},
@@ -1976,7 +1980,7 @@ class Pet{
 
   setGlow(on){this.furMats.forEach(m=>m.emissive.setHex(on?0x2b170c:0));}
   headPos(up=0){const s=this.size,S=this.S,f=S.neck[1]*s;return V3(this.pos.x+Math.sin(this.heading)*f,this.pos.y+(this.torso.position.y+S.neck[0]+S.headR+up)*s,this.pos.z+Math.cos(this.heading)*f);}
-  say(kind){const arr=SAY[this.voice][kind];if(!arr)return;const t=pick(arr);if(!t)return;this.bubble.innerHTML='';const sp=document.createElement('span');sp.textContent=t;this.bubble.appendChild(sp);this.bubble.classList.add('show');this.bubbleT=2.4;}
+  say(kind){const arr=SAY[this.voice][kind];if(!arr)return;if(!SAY_NOW.has(kind)&&!chatOk(this))return;const t=pick(arr);if(!t)return;this.bubble.innerHTML='';const sp=document.createElement('span');sp.textContent=t;this.bubble.appendChild(sp);this.bubble.classList.add('show');this.bubbleT=2.4;}
   busy(){return ['held','fall','jump'].includes(this.state);}
   freeForSocial(){return !this.hidden&&!this.out&&detailPet!==this&&!this.surface&&['idle','wander','sit','loaf'].includes(this.state);}
 
@@ -2109,7 +2113,7 @@ class Pet{
   /* ---------- 出门 / 回家 / 游泳 ---------- */
   // 想出门的程度：狗最爱出门，活泼的猫和兔子偶尔，懒猫高冷猫不出门；夜里很少出门
   outWish(){const tr=this.trait;if(WX.kind==='rain'&&WX.p>.2)return 0;const snowFun=WX.kind==='snow'&&this.isDog?1.6:1;const w=this.isDog?1.1:this.isCat?(tr.playful>1.1&&!tr.aloof?.45:0):(tr.playful>1.1?.5:.25);return w*(night?.15:1)*snowFun;}
-  sayRaw(t){this.bubble.innerHTML='';const sp=document.createElement('span');sp.textContent=t;this.bubble.appendChild(sp);this.bubble.classList.add('show');this.bubbleT=2.4;}
+  sayRaw(t,now){if(!now&&!chatOk(this))return;this.bubble.innerHTML='';const sp=document.createElement('span');sp.textContent=t;this.bubble.appendChild(sp);this.bubble.classList.add('show');this.bubbleT=2.4;}
   barkAt(d,force){if(!force&&this.barkCD>0)return;this.barkCD=rand(40,80);this.barkDino=d;if(this.surface&&!this.out){this.jumpDown(()=>this.setState('bark',rand(3,5)));}else this.setState('bark',rand(3,5));
     this.sayRaw(pick(['汪汪汪!','嗷呜——','汪!汪!','有大家伙!']));Sound.voice(this,'surprise');
     if(!FLAGS['bark_'+this.name]){FLAGS['bark_'+this.name]=1;diary(`${this.name} 第一次冲着恐龙汪汪大叫，尾巴摇得飞快。`,'dino');}}
@@ -2236,7 +2240,7 @@ class Pet{
     if(this.pos.y<=gy&&this.vel.y<0){
       this.pos.y=gy;this.vel.set(0,0,0);this.squash=1;Sound.pat();
       this.out=!inH;this.swimming=wet;if(this.out){this.outT=0;this.outMax=rand(90,210);}
-      if(wet){ripple(this.pos.x,this.pos.z,1.6);ripple(this.pos.x,this.pos.z,1);this.sayRaw(pick(['扑通!','咕噜咕噜…','啊!水!']));this.setState('swim',rand(3,6));this.target=lakeAt(rand(0,6.28),rand(.2,.7));return;}
+      if(wet){ripple(this.pos.x,this.pos.z,1.6);ripple(this.pos.x,this.pos.z,1);this.sayRaw(pick(['扑通!','咕噜咕噜…','啊!水!']),1);this.setState('swim',rand(3,6));this.target=lakeAt(rand(0,6.28),rand(.2,.7));return;}
       this.surface=(s&&s.y>.3&&s.y>=gy-.001)?s:null;if(!this.surface)this.collideObstacles();
       fx('dust',V3(this.pos.x,this.pos.y+.1,this.pos.z));
       if(this.back){this.back=false;fx('star',this.headPos(.2));this.say('greet');this.setState('happy',2);return;}
