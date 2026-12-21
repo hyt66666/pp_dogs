@@ -260,6 +260,21 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 #book .ph div{font-size:11px;color:var(--ink2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #book .big{display:flex;flex-direction:column;align-items:center;gap:10px}#book .big img{max-width:100%;max-height:52vh;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
 #book .big .row{display:flex;gap:8px}
+/* 图鉴页 */
+#book .dexhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 8px}#book .dexhead b{font-size:15px;color:var(--ink)}#book .dexhead span{font-size:12px;color:var(--ink2)}
+#book .dexbar{height:6px;border-radius:9px;background:rgba(140,95,70,.13);overflow:hidden;margin-bottom:14px}#book .dexbar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#ffb07a,#ff7a6b)}
+#book .dexgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+#book .dexc{background:#fff;border-radius:14px;padding:8px 8px 10px;box-shadow:0 6px 16px rgba(80,40,20,.1);position:relative;border:1.5px solid transparent}
+#book .dexc.r-r{border-color:rgba(255,160,90,.45)}#book .dexc.r-e{border-color:rgba(170,130,255,.5)}
+#book .dexc .pic{aspect-ratio:4/3;border-radius:9px;background:#f6ede4;display:grid;place-items:center;font-size:38px;overflow:hidden;cursor:default}
+#book .dexc .pic img{width:100%;height:100%;object-fit:cover;cursor:pointer}
+#book .dexc.lock .pic{color:#cdbcad;font-size:30px;font-weight:700;background:repeating-linear-gradient(45deg,#f6ede4 0 8px,#f1e6db 8px 16px)}
+#book .dexc .nm{display:flex;align-items:center;justify-content:space-between;margin-top:7px;font-size:13px;color:var(--ink)}
+#book .dexc .nm em{font-style:normal;font-size:10px;padding:1px 7px;border-radius:99px;background:#f3e6dc;color:var(--ink2)}
+#book .dexc.r-r .nm em{background:#ffe4d0;color:#d0703f}#book .dexc.r-e .nm em{background:#ece2ff;color:#7a55c9}
+#book .dexc .hint{font-size:11px;color:var(--ink2);margin-top:3px;line-height:1.4}
+#book .dexc.lock .nm b{color:#b9a798}
+
 </style>
 <script type="importmap">
 { "imports": {
@@ -688,7 +703,7 @@ function hillGeo(){const g=new THREE.SphereGeometry(1,28,14,0,Math.PI*2,0,Math.P
 const TRAILS=[-2.27,-2.86,2.79,-1.69,-1.11].map(a=>({sx:Math.sin(a),cz:Math.cos(a)}));
 const trailPt=(i,r,j=0)=>({x:TRAILS[i].sx*r+TRAILS[i].cz*j,z:TRAILS[i].cz*r-TRAILS[i].sx*j});
 function onTrail(x,z,w=10){for(const T of TRAILS){const al=x*T.sx+z*T.cz,pe=Math.abs(x*T.cz-z*T.sx);if(al>50&&pe<w)return true;}return false;}
-const OUT={water:null,pond:null,floaties:[],dinos:[],obst:[],ripples:[]};
+const OUT={water:null,pond:null,floaties:[],dinos:[],obst:[],ripples:[],pads:[],reedTips:[]};
 function om(geo,mat,x=0,y=0,z=0,parent=scene,cast=false){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);(OUT.meshes||(OUT.meshes=[])).push(m);return m;}
 const blobTex=canvasTex(128,128,g=>{const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.5)');gr.addColorStop(.6,'rgba(0,0,0,.25)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);});
 const blobMat=new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false});
@@ -828,7 +843,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   // 荷叶：三片聚在一起的叶丛，大小、深浅不一，部分开花
   const padMs=[0x6fb46b,0x5fa65f,0x7fbf72].map(c=>std(c,{roughness:.7,side:THREE.DoubleSide})),petalM=std(0xffa8c8,{roughness:.6}),petalM2=std(0xffd0e0,{roughness:.6});
   [[.6,.62],[2.75,.7],[5.05,.6]].forEach(([ca,ck])=>{const n=6+Math.floor(rand(0,5));for(let i=0;i<n;i++){const a=ca+rand(-.28,.28),k=clamp(ck+rand(-.18,.2),.3,.86),[x,z]=onRim(a,k);
-    const r=rand(.22,.52),pad=om(new THREE.CircleGeometry(r,22,.25,5.8),pick(padMs),x,GY+.055+rand(0,.004),z);pad.rotation.set(-Math.PI/2,0,rand(0,6.28));
+    const r=rand(.22,.52),pad=om(new THREE.CircleGeometry(r,22,.25,5.8),pick(padMs),x,GY+.055+rand(0,.004),z);pad.rotation.set(-Math.PI/2,0,rand(0,6.28));OUT.pads.push({x,z,r});
     if(Math.random()<.3){const f=new THREE.Group();f.position.set(x+rand(-.08,.08),GY+.07,z+rand(-.08,.08));f.rotation.y=rand(0,6);scene.add(f);
       for(let j=0;j<7;j++){const q=om(new THREE.SphereGeometry(.1,8,6),petalM,Math.cos(j/7*6.28)*.08,.06,Math.sin(j/7*6.28)*.08,f);q.scale.set(.55,1.4,.55);q.rotation.z=Math.cos(j/7*6.28)*.55;q.rotation.x=-Math.sin(j/7*6.28)*.55;}
       for(let j=0;j<5;j++){const q=om(new THREE.SphereGeometry(.07,8,6),petalM2,Math.cos(j/5*6.28+.3)*.04,.1,Math.sin(j/5*6.28+.3)*.04,f);q.scale.set(.6,1.4,.6);q.rotation.z=Math.cos(j/5*6.28)*.3;q.rotation.x=-Math.sin(j/5*6.28)*.3;}
@@ -836,7 +851,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   // 芦苇：挨着石头堆长，丛的大小不一
   const reedM=std(0x7aa85a,{roughness:1}),reedM2=std(0x93b866,{roughness:1}),catM=std(0x7a5236,{roughness:.9});
   [[.42,14],[1.3,7],[3.25,11],[4.35,6],[5.75,16]].forEach(([a0,cnt])=>{for(let j=0;j<cnt;j++){const a=a0+rand(-.12,.12),[x,z]=onRim(a,rand(.93,1.05)),h=rand(.7,1.9),
-      r=om(new THREE.CylinderGeometry(.012,.024,h,5),Math.random()<.5?reedM:reedM2,x,GY+h/2,z);r.rotation.set(rand(-.15,.15),0,rand(-.15,.15));
+      r=om(new THREE.CylinderGeometry(.012,.024,h,5),Math.random()<.5?reedM:reedM2,x,GY+h/2,z);r.rotation.set(rand(-.15,.15),0,rand(-.15,.15));if(h>1.1)OUT.reedTips.push(V3(x+r.rotation.z*-h*.5,GY+h*.98,z+r.rotation.x*h*.5));
       if(Math.random()<.35)om(new THREE.CapsuleGeometry(.04,.2,4,8),catM,x+r.rotation.z*-h*.5,GY+h-.05,z+r.rotation.x*h*.5);}});
   // 岸边小草丛（实例化，一个 draw call）
   {const bladeG=new THREE.ConeGeometry(.035,.36,3);bladeG.translate(0,.18,0);const N=420,im=new THREE.InstancedMesh(bladeG,std(0x7fb865,{roughness:1}),N),d=new THREE.Object3D(),c=new THREE.Color();let n=0;
@@ -1183,7 +1198,14 @@ const LIFE={};
     LIFE.birds.add(b);LIFE.birdList.push({b,wl,wr,off:V3(i===0?0:(Math.ceil(i/2))*2.2*(i%2?1:-1),rand(-.6,.6),-Math.ceil(i/2)*2.4),ph:rand(0,6)});}
   LIFE.birds.visible=false;
   // 鱼：白天偶尔从湖里跳出来
-  LIFE.fish=new THREE.Group();const fm=std(0xff9a5c,{roughness:.4});const fb=new THREE.Mesh(new THREE.SphereGeometry(.18,12,8),fm);fb.scale.set(.6,.7,1.4);const ft=new THREE.Mesh(new THREE.ConeGeometry(.14,.22,6),fm);ft.rotation.x=-Math.PI/2;ft.position.z=-.32;LIFE.fish.add(fb,ft);
+  // 锦鲤：橙白相间，尾巴会甩
+  LIFE.fish=new THREE.Group();LIFE.fishMats=[std(0xff7a3c,{roughness:.35}),std(0xfff4ea,{roughness:.35}),std(0xffc24a,{roughness:.35})];
+  {const body=new THREE.Mesh(new THREE.SphereGeometry(.18,14,10),LIFE.fishMats[0]);body.scale.set(.55,.62,1.45);
+    const patch=new THREE.Mesh(new THREE.SphereGeometry(.18,14,10),LIFE.fishMats[1]);patch.scale.set(.5,.5,.7);patch.position.set(0,.04,.06);
+    const tail=new THREE.Group();tail.position.z=-.24;const tf=new THREE.Mesh(new THREE.ConeGeometry(.13,.26,4),LIFE.fishMats[0]);tf.rotation.x=-Math.PI/2;tf.scale.set(.25,1,1);tf.position.z=-.12;tail.add(tf);
+    const fin=new THREE.Mesh(new THREE.ConeGeometry(.05,.16,3),LIFE.fishMats[1]);fin.position.set(0,.12,0);fin.rotation.x=-.6;
+    [-1,1].forEach(s=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.02,6,4),std(0x1d1a1a));e.position.set(s*.07,.04,.2);LIFE.fish.add(e);});
+    LIFE.fish.add(body,patch,tail,fin);LIFE.fishTail=tail;LIFE.fishBody=body;LIFE.fishPatch=patch;}
   LIFE.fish.visible=false;scene.add(LIFE.fish);LIFE.fishT=rand(6,18);LIFE.jump=null;
 }
 function updLife(dt,T){
@@ -1218,11 +1240,185 @@ function updLife(dt,T){
     for(const b of LIFE.birdList){b.b.position.copy(b.off);b.b.position.y+=Math.sin(T*1.5+b.ph)*.3;const f=Math.sin(T*9+b.ph)*.7;b.wl.rotation.z=f;b.wr.rotation.z=-f;}
     if(LIFE.birdU>=1){LIFE.birds.visible=false;LIFE.birdT=rand(40,100);}}
   // 鱼跳
-  if(!LIFE.jump){LIFE.fishT-=dt;if(LIFE.fishT<=0&&day>.5&&OUT.pond){LIFE.fishT=rand(12,35);const a=rand(0,6.28),k=rand(.2,.7),A=lakeAt(a,k),dir=rand(0,6.28),B=V3(A.x+Math.sin(dir)*1.4,0,A.z+Math.cos(dir)*1.4);
-      if(lakeK(B.x,B.z)<.95){LIFE.jump={A,B,t:0,dir};LIFE.fish.visible=true;ripple(A.x,A.z,.7);}}}
+  if(!LIFE.jump){LIFE.fishT-=dt;if(LIFE.fishT<=0&&OUT.pond&&(day>.5||Math.random()<.3)){LIFE.fishT=rand(12,35);const a=rand(0,6.28),k=rand(.2,.7),A=lakeAt(a,k),dir=rand(0,6.28),B=V3(A.x+Math.sin(dir)*1.4,0,A.z+Math.cos(dir)*1.4);
+      if(lakeK(B.x,B.z)<.95){LIFE.jump={A,B,t:0,dir};LIFE.fish.visible=true;ripple(A.x,A.z,.7);const c=Math.random();LIFE.fishBody.material=c<.6?LIFE.fishMats[0]:LIFE.fishMats[2];LIFE.fishPatch.visible=c<.8;if(Sound.on)Sound.tone(420,160,.09,'sine',.08);}}}
   else{const J=LIFE.jump;J.t+=dt/.9;const u=Math.min(1,J.t);LIFE.fish.position.set(lerp(J.A.x,J.B.x,u),WATER_Y+Math.sin(u*Math.PI)*1.1,lerp(J.A.z,J.B.z,u));
-    LIFE.fish.rotation.set(-(u-.5)*2.4,J.dir,0);if(u>=1){ripple(J.B.x,J.B.z,.9);ripple(J.B.x,J.B.z,.5);LIFE.fish.visible=false;LIFE.jump=null;}}
+    LIFE.fish.rotation.set(-(u-.5)*2.4,J.dir,0);LIFE.fishTail.rotation.y=Math.sin(T*28)*.5;if(u>=1){if(Sound.on)Sound.tone(300,110,.12,'sine',.1);ripple(J.B.x,J.B.z,.9);ripple(J.B.x,J.B.z,.5);LIFE.fish.visible=false;LIFE.jump=null;}}
 }
+
+/* =====================================================================
+   野生小生物和稀有访客 / 稀有天象
+   常驻：青蛙（荷叶上跳、晚上呱呱叫）、蜻蜓（湖上掠过、点水、停在芦苇尖）、松鼠（屋后林子里爬树）；锦鲤在 LIFE 里
+   稀有：狐狸（黄昏 / 夜里）、小鹿（清晨 / 傍晚）、刺猬（夜里）偶尔溜进院子，喝口水再走；彩虹（雨停后）、双彩虹、流星（晴朗夜里，流星雨的日子更多）
+   ===================================================================== */
+const WILD={frogs:[],dfs:[],sqs:[],visitor:null,visT:rand(240,540),sky:{rain:0,rainT:0,dbl:false,meteor:null,meteorT:rand(60,200),lastMeteor:null},prevKind:null};
+const WM=(geo,mat,x,y,z,p)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;p.add(m);return m;};
+const _w1=V3(),_w2=V3();
+function onScreen(v,maxD){if(camera.position.distanceTo(v)>maxD)return false;_w1.copy(v).project(camera);return _w1.z<1&&Math.abs(_w1.x)<.98&&Math.abs(_w1.y)<.98;}
+{
+  // ---------- 青蛙 ----------
+  const fg=std(0x7cc46a,{roughness:.6}),fb=std(0xd8efb0,{roughness:.7}),eyeW=std(0xffffff),eyeB=std(0x1d1a1a);
+  for(let i=0;i<2&&OUT.pads.length;i++){const g=new THREE.Group();scene.add(g);
+    const body=WM(new THREE.SphereGeometry(1,14,10),fg,0,.09,0,g);body.scale.set(.15,.1,.18);
+    WM(new THREE.SphereGeometry(1,12,8),fb,0,.06,.05,g).scale.set(.11,.06,.12);
+    const throat=WM(new THREE.SphereGeometry(1,10,8),fb,0,.07,.14,g);throat.scale.set(.06,.04,.04);
+    [-1,1].forEach(s=>{WM(new THREE.SphereGeometry(.045,10,8),fg,s*.07,.17,.09,g);WM(new THREE.SphereGeometry(.03,8,6),eyeW,s*.08,.19,.115,g);WM(new THREE.SphereGeometry(.016,6,4),eyeB,s*.085,.195,.135,g);
+      const leg=WM(new THREE.SphereGeometry(1,8,6),fg,s*.13,.04,-.06,g);leg.scale.set(.05,.04,.12);});
+    g.scale.setScalar(1.25);const pd=OUT.pads[(i*5+2)%OUT.pads.length];g.position.set(pd.x,GY+.06,pd.z);
+    WILD.frogs.push({g,throat,pad:pd,st:'sit',t:rand(3,12),hop:null,head:rand(0,6.28),croakT:rand(4,15)});}
+  // ---------- 蜻蜓 ----------
+  const wingM=new THREE.MeshBasicMaterial({color:0xeaf6ff,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false});
+  const wingG=new THREE.PlaneGeometry(.24,.055);wingG.translate(.12,0,0);wingG.rotateX(-Math.PI/2);
+  [0x3fa7d6,0x2fb8a0,0xe2604f].forEach((c,i)=>{const g=new THREE.Group();scene.add(g);const m=std(c,{roughness:.35,metalness:.1,emissive:c,emissiveIntensity:.15});
+    const ab=WM(new THREE.CylinderGeometry(.012,.018,.3,6),m,0,0,-.13,g);ab.rotation.x=Math.PI/2;WM(new THREE.SphereGeometry(.03,8,6),m,0,0,.03,g);
+    [-1,1].forEach(s=>WM(new THREE.SphereGeometry(.022,8,6),std(0x203040),s*.022,.01,.065,g));
+    const wings=[];[[1,.03],[1,-.02],[-1,.03],[-1,-.02]].forEach(([s,z])=>{const w=new THREE.Group();w.position.set(0,.015,z);const wm=new THREE.Mesh(wingG,wingM);wm.scale.x=s;w.add(wm);g.add(w);w.userData.s=s;wings.push(w);});
+    g.scale.setScalar(1.4);const q=lakeAt(rand(0,6.28),.5);g.position.set(q.x,GY+1,q.z);
+    WILD.dfs.push({g,wings,st:'fly',tgt:null,t:0,vel:V3(),perch:null});});
+  // ---------- 松鼠：屋后林子边上几棵树之间 ----------
+  const homeTrees=TREES.filter(t=>{const d=Math.hypot(t.x,t.z);return d>14&&d<40&&toCamD(t.x,t.z)<-6;}).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z)).slice(0,8);
+  const sqM=std(0xc77d45,{roughness:.8}),sqB=std(0xf3dcc0,{roughness:.8});
+  for(let i=0;i<2&&homeTrees.length>1;i++){const g=new THREE.Group();scene.add(g);const b=new THREE.Group();g.add(b);
+    WM(new THREE.SphereGeometry(1,10,8),sqM,0,.11,0,b).scale.set(.08,.085,.14);WM(new THREE.SphereGeometry(1,8,6),sqB,0,.09,.06,b).scale.set(.055,.06,.06);
+    const hd=WM(new THREE.SphereGeometry(.065,10,8),sqM,0,.19,.12,b);[-1,1].forEach(s=>{WM(new THREE.ConeGeometry(.02,.05,5),sqM,s*.035,.26,.11,b);WM(new THREE.SphereGeometry(.012,6,4),std(0x1d1a1a),s*.035,.2,.175,b);});
+    const tail=new THREE.Group();tail.position.set(0,.12,-.12);b.add(tail);[[0,.02,-.04,.07],[0,.1,-.08,.08],[0,.2,-.06,.075],[0,.27,0,.06]].forEach(([x,y,z,r])=>WM(new THREE.SphereGeometry(r,8,6),sqM,x,y,z,tail));
+    g.scale.setScalar(1.5);const t0=homeTrees[i*3%homeTrees.length];g.position.set(t0.x+1,GY,t0.z+1);
+    WILD.sqs.push({g,b,tail,trees:homeTrees,tree:t0,st:'sit',t:rand(1,3),climbH:0,ph:rand(0,6)});}
+  // ---------- 天上：彩虹、流星 ----------
+  const rbMat=(outer,a0)=>new THREE.ShaderMaterial({uniforms:{uA:{value:0},uR:{value:1},uGY:{value:GY}},transparent:true,depthWrite:false,fog:false,toneMapped:false,
+    vertexShader:'varying vec2 vP;varying float vWy;void main(){vP=position.xy;vWy=(modelMatrix*vec4(position,1.)).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform float uA,uR,uGY;varying vec2 vP;varying float vWy;vec3 hsv(float h){vec3 k=clamp(abs(mod(h*6.+vec3(0,4,2),6.)-3.)-1.,0.,1.);return k*k*(3.-2.*k);}
+      void main(){float r=length(vP)/uR,t=clamp((r-.9)/.1,0.,1.);${outer?'t=1.-t;':''}vec3 c=hsv(mix(.78,0.,t))*.85+.12;
+        float a=smoothstep(0.,.18,t)*smoothstep(1.,.82,t)*smoothstep(0.,7.,vWy-uGY)*uA*${a0};if(vWy<uGY)discard;gl_FragColor=vec4(c,a);}`});
+  const R=90;WILD.rb=[];[[R,false,.55],[R*1.22,true,.25]].forEach(([r,outer,a0])=>{const m=new THREE.Mesh(new THREE.RingGeometry(r*.9,r,96,1,0,Math.PI),rbMat(outer,a0));m.material.uniforms.uR.value=r;m.visible=false;m.renderOrder=-2;m.frustumCulled=false;scene.add(m);WILD.rb.push(m);});
+  const mtG=new THREE.PlaneGeometry(1,1);mtG.translate(-.5,0,0);
+  WILD.meteorMesh=new THREE.Mesh(mtG,new THREE.ShaderMaterial({uniforms:{uA:{value:0}},transparent:true,depthWrite:false,fog:false,toneMapped:false,blending:THREE.AdditiveBlending,
+    vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'uniform float uA;varying vec2 vU;void main(){float a=pow(vU.x,2.2)*(1.-abs(vU.y-.5)*2.);gl_FragColor=vec4(vec3(1.6,1.5,1.25)*a*uA,a*uA);}'}));
+  WILD.meteorMesh.material.depthTest=false;WILD.meteorMesh.renderOrder=20;WILD.meteorMesh.visible=false;WILD.meteorMesh.frustumCulled=false;scene.add(WILD.meteorMesh);
+}
+// ---------- 稀有访客的模型（几何体拼的低多边形，跟宠物一个画风） ----------
+function makeQuad(o){const g=new THREE.Group(),b=new THREE.Group();g.add(b);const M=std(o.color,{roughness:.8}),Bm=std(o.belly,{roughness:.8}),Lm=std(o.leg,{roughness:.8});
+  const by=o.h+o.bh*.4;WM(new THREE.SphereGeometry(1,14,10),M,0,by,0,b).scale.set(o.w/2,o.bh/2,o.len/2);WM(new THREE.SphereGeometry(1,12,8),Bm,0,by-o.bh*.18,o.len*.12,b).scale.set(o.w*.4,o.bh*.36,o.len*.32);
+  const legs=[];[[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([sx,sz],i)=>{const L=new THREE.Group();L.position.set(sx*o.w*.3,o.h+.02,sz*o.len*.32);b.add(L);
+    const lg=new THREE.CylinderGeometry(o.lr*.8,o.lr,o.h,6);lg.translate(0,-o.h/2,0);WM(lg,Lm,0,0,0,L);legs.push({L,o:(i===0||i===3)?0:Math.PI});});
+  const neck=new THREE.Group();neck.position.set(0,by+o.bh*.25,o.len*.42);b.add(neck);
+  const head=new THREE.Group();head.position.set(0,o.neck,o.neck*.35);neck.add(head);
+  if(o.neck>.2){const ng=new THREE.CylinderGeometry(o.w*.18,o.w*.26,o.neck*1.1,8);ng.translate(0,o.neck*.5,0);const nm=WM(ng,M,0,0,0,neck);nm.rotation.x=.35;}
+  WM(new THREE.SphereGeometry(1,12,8),M,0,0,0,head).scale.set(o.hs*.8,o.hs*.75,o.hs);
+  const sn=WM(new THREE.ConeGeometry(o.hs*.42,o.snout,8),o.snoutC?std(o.snoutC,{roughness:.8}):M,0,-o.hs*.15,o.hs*.7+o.snout*.4,head);sn.rotation.x=Math.PI/2;
+  WM(new THREE.SphereGeometry(o.hs*.12,8,6),std(0x1d1a1a),0,-o.hs*.15,o.hs*.72+o.snout*.85,head);
+  [-1,1].forEach(s=>{WM(new THREE.SphereGeometry(o.hs*.1,8,6),std(0x1d1a1a),s*o.hs*.42,o.hs*.2,o.hs*.65,head);
+    const ear=WM(new THREE.ConeGeometry(o.hs*.28,o.ear,5),o.earC?std(o.earC,{roughness:.8}):M,s*o.hs*.45,o.hs*.7,-o.hs*.1,head);ear.rotation.z=-s*.35;ear.scale.z=.55;});
+  if(o.antler)[-1,1].forEach(s=>{const a=WM(new THREE.CylinderGeometry(.025,.035,.42,5),std(0xe8d9bd),s*o.hs*.3,o.hs*.95,-o.hs*.05,head);a.rotation.z=-s*.25;
+    const a2=WM(new THREE.CylinderGeometry(.02,.025,.2,5),std(0xe8d9bd),s*o.hs*.42,o.hs*1.05,o.hs*.08,head);a2.rotation.x=.7;});
+  const tail=new THREE.Group();tail.position.set(0,by+o.bh*.1,-o.len*.48);b.add(tail);o.tail(tail,M);
+  return {g,b,legs,neck,head,tail,o};}
+const VISITORS={
+  fox:{name:'狐狸',emoji:'🦊',speed:2.1,stride:.9,build:()=>makeQuad({len:1.25,h:.5,w:.42,bh:.42,lr:.045,neck:.12,hs:.22,snout:.26,ear:.2,color:0xe9874a,belly:0xfff3e6,leg:0x3d2b22,snoutC:0xfff3e6,earC:0x3d2b22,
+    tail:(t,M)=>{const a=WM(new THREE.SphereGeometry(1,10,8),M,0,-.05,-.3,t);a.scale.set(.16,.15,.42);a.rotation.x=-.5;WM(new THREE.SphereGeometry(.12,10,8),std(0xfffaf2),0,-.25,-.66,t);}})},
+  deer:{name:'小鹿',emoji:'🦌',speed:1.5,stride:1.5,build:()=>makeQuad({len:2.1,h:1.05,w:.66,bh:.78,lr:.09,neck:.65,hs:.3,snout:.3,ear:.32,color:0xb9875a,belly:0xf3e2cc,leg:0xa47650,snoutC:0x7a5a42,antler:true,
+    tail:(t,M)=>{WM(new THREE.SphereGeometry(.12,8,6),std(0xfffaf2),0,0,0,t);}})},
+  hedgehog:{name:'刺猬',emoji:'🦔',speed:.55,stride:.25,build:()=>{const g=new THREE.Group(),b=new THREE.Group();g.add(b);const sp=std(0x6b5444,{roughness:1,flatShading:true}),fc=std(0xe6cfae,{roughness:.9});
+    const dome=WM(new THREE.SphereGeometry(1,12,8,0,Math.PI*2,0,Math.PI/2),sp,0,.05,0,b);dome.scale.set(.32,.3,.42);
+    const spike=new THREE.ConeGeometry(.035,.16,4);for(let i=0;i<46;i++){const u=Math.random()*Math.PI*2,v=Math.acos(rand(.15,1)),n=V3(Math.sin(v)*Math.cos(u)*.32,Math.cos(v)*.3,Math.sin(v)*Math.sin(u)*.42);
+      const m=WM(spike,sp,n.x,n.y+.05,n.z,b);m.lookAt(V3(n.x*2,n.y*2+.05,n.z*2).add(g.position));m.rotateX(Math.PI/2);}
+    const head=new THREE.Group();head.position.set(0,.1,.38);b.add(head);const f=WM(new THREE.ConeGeometry(.13,.3,8),fc,0,0,.1,head);f.rotation.x=Math.PI/2;
+    WM(new THREE.SphereGeometry(.035,8,6),std(0x1d1a1a),0,0,.26,head);[-1,1].forEach(s=>WM(new THREE.SphereGeometry(.022,6,4),std(0x1d1a1a),s*.07,.06,.06,head));
+    const legs=[];[[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([sx,sz],i)=>{const L=new THREE.Group();L.position.set(sx*.18,.08,sz*.22);b.add(L);const lg=new THREE.CylinderGeometry(.03,.035,.08,5);lg.translate(0,-.04,0);WM(lg,fc,0,0,0,L);legs.push({L,o:(i===0||i===3)?0:Math.PI});});
+    return {g,b,legs,neck:head,head,tail:new THREE.Group(),o:{h:.08,len:.8}};}},
+};
+const ROUTES=[[V3(48,GY,-16),V3(36,GY,-9),'drink:-.35',V3(31,GY,14),V3(46,GY,21)],[V3(-28,GY,26),V3(-9,GY,16.5),V3(8,GY,15.5),'drink:2.0',V3(34,GY,-9),V3(48,GY,-17)],[V3(46,GY,22),V3(30,GY,14.5),'drink:1.35',V3(13,GY,13.5),V3(-6,GY,17.5),V3(-29,GY,26)]];
+function startVisitor(kind){if(WILD.visitor)endVisitor();const V=VISITORS[kind];const m=V.build();scene.add(m.g);
+  let pts;if(kind==='hedgehog'){const s=pick([[V3(-14,GY,12.5),V3(-4,GY,14.5),V3(5,GY,17),V3(-2,GY,19),V3(-15,GY,15)],[V3(13.5,GY,-9),V3(16,GY,-2),'drink:3.3',V3(14,GY,9),V3(13.5,GY,12.5)]]);pts=s;}else{pts=pick(ROUTES);if(Math.random()<.5)pts=[...pts].reverse();}
+  pts=pts.map(q=>typeof q==='string'?{drink:+q.split(':')[1]}:q.clone());const p0=pts[0];m.g.position.copy(p0);
+  WILD.visitor={kind,m,pts,i:1,st:'walk',t:0,ph:0,spd:0,head:0,barked:false,flee:false,look:rand(4,9),born:performance.now()};
+  if(!WP){toast(`${V.emoji} 有只${V.name}溜进了院子，快拍下来！`);Sound.chime();}
+  diary(`院子里来了一只${V.name}。`,'life');}
+function endVisitor(){const v=WILD.visitor;if(!v)return;scene.remove(v.m.g);v.m.g.traverse(o=>{if(o.geometry)o.geometry.dispose();});WILD.visitor=null;}
+function visitorTick(dt,T){
+  if(!WILD.visitor){WILD.visT-=dt;if(WILD.visT>0)return;WILD.visT=rand(300,720);if(WX.kind==='rain'&&WX.p>.4)return;
+    const h=tod,opts=[];if(h>=17||h<6)opts.push('fox','fox');if((h>=5&&h<9)||(h>=16&&h<19.5))opts.push('deer','deer');if(h>=19||h<5)opts.push('hedgehog','hedgehog');if(h>=9&&h<16)opts.push('deer');
+    if(opts.length)startVisitor(pick(opts));return;}
+  const v=WILD.visitor,m=v.m,V=VISITORS[v.kind],p=m.g.position;v.t+=dt;
+  if(!v.flee&&v.kind!=='hedgehog'){for(const q of pets){if(!q.out)continue;const d=Math.hypot(q.pos.x-p.x,q.pos.z-p.z);
+      if(q.isDog&&d<10&&!v.barked){v.barked=true;q.sayRaw(pick(['汪汪!有客人!','汪?那是谁','汪汪汪!']),1);}
+      if(d<4.5){v.flee=true;v.st='walk';v.pts=[v.pts[v.pts.length-1]];v.i=0;break;}}}
+  let wantSp=0,headDown=0,headUp=0;
+  if(v.st==='drink'){headDown=1;v.dt-=dt;if(v.dt<=0){v.st='walk';v.i++;}}
+  else if(v.st==='look'){headUp=1;v.dt-=dt;if(v.dt<=0)v.st='walk';}
+  else{const tgt=v.pts[v.i];if(!tgt){endVisitor();return;}
+    let tp=tgt;if(tgt.drink!=null){tp=lakeAt(tgt.drink,1.12);}
+    const dx=tp.x-p.x,dz=tp.z-p.z,d=Math.hypot(dx,dz);
+    if(d<.25){if(tgt.drink!=null){v.st='drink';v.dt=rand(4,7);v.head=Math.atan2(OUT.pond.c.x-p.x,OUT.pond.c.z-p.z);}else v.i++;}
+    else{v.head=dampA(v.head,Math.atan2(dx,dz),3,dt);wantSp=V.speed*(v.flee?2.4:1)*Math.min(1,d*.8+.25);}
+    v.look-=dt;if(!v.flee&&v.look<=0&&v.kind==='deer'){v.look=rand(6,12);v.st='look';v.dt=rand(1.5,3);}}
+  v.spd=damp(v.spd,wantSp,4,dt);p.x+=Math.sin(v.head)*v.spd*dt;p.z+=Math.cos(v.head)*v.spd*dt;m.g.rotation.y=v.head;
+  v.ph+=dt*v.spd/V.stride*Math.PI;const run=Math.min(1,v.spd/V.speed);
+  for(const L of m.legs)L.L.rotation.x=Math.sin(v.ph+L.o)*.55*run;
+  m.b.position.y=Math.abs(Math.sin(v.ph))*.04*run*(v.flee?3:1);
+  m.neck.rotation.x=damp(m.neck.rotation.x,headDown*.95-headUp*.25,4,dt);m.tail.rotation.y=Math.sin(T*3)*.2;
+  if(v.st==='drink'&&Math.random()<dt*1.2)ripple(lakeAt(lakeAngle(p.x,p.z),.98).x,lakeAt(lakeAngle(p.x,p.z),.98).z,.35);
+  if(v.t>240)endVisitor();}
+function frogTick(dt,T){const night=nightT>.5;
+  for(const f of WILD.frogs){const g=f.g;f.t-=dt;
+    if(f.st==='hop'||f.st==='dive'||f.st==='rise'){const H=f.hop;H.u+=dt/H.dur;const u=Math.min(1,H.u);
+      g.position.set(lerp(H.a.x,H.b.x,u),lerp(H.a.y,H.b.y,u)+Math.sin(u*Math.PI)*H.h,lerp(H.a.z,H.b.z,u));g.rotation.x=-(u-.5)*.8;
+      if(u>=1){g.rotation.x=0;ripple(H.b.x,H.b.z,.45);if(f.st==='dive'){g.visible=false;f.st='under';f.t=rand(5,12);}else{f.st='sit';f.t=rand(4,14);}}continue;}
+    if(f.st==='under'){if(f.t<=0){const pd=pick(OUT.pads);const a=V3(pd.x+rand(-.8,.8),WATER_Y-.1,pd.z+rand(-.8,.8));if(lakeK(a.x,a.z)>.95)continue;
+        g.visible=true;f.pad=pd;f.head=Math.atan2(pd.x-a.x,pd.z-a.z);g.rotation.y=f.head;f.hop={a,b:V3(pd.x,GY+.06,pd.z),u:0,dur:.5,h:.35};f.st='rise';ripple(a.x,a.z,.5);}continue;}
+    f.croakT-=dt;const croaking=f.croakT<0&&f.croakT>-1.2;f.throat.scale.setScalar(croaking?.06*(1+.8*Math.abs(Math.sin(T*14))):.04);f.throat.scale.z=croaking?.06:.04;
+    if(f.croakT<-1.2){f.croakT=night?rand(3,9):rand(12,30);if(Sound.on&&camera.position.distanceTo(g.position)<70){Sound.tone(190,120,.11,'square',.035);setTimeout(()=>Sound.tone(170,110,.11,'square',.03),180);}ripple(g.position.x,g.position.z,.3);}
+    g.position.y=GY+.06+Math.sin(T*1.6+f.croakT)*.006;
+    if(f.t<=0){const near=OUT.pads.filter(q=>q!==f.pad&&Math.hypot(q.x-f.pad.x,q.z-f.pad.z)<3.6&&q.r>.25);
+      if(Math.random()<.15||!near.length){const ang=rand(0,6.28),b=V3(g.position.x+Math.sin(ang)*1.2,WATER_Y-.1,g.position.z+Math.cos(ang)*1.2);if(lakeK(b.x,b.z)<.9){f.head=ang;g.rotation.y=ang;f.hop={a:g.position.clone(),b,u:0,dur:.5,h:.45};f.st='dive';}else f.t=2;}
+      else{const q=pick(near);f.head=Math.atan2(q.x-f.pad.x,q.z-f.pad.z);g.rotation.y=f.head;f.hop={a:g.position.clone(),b:V3(q.x,GY+.06,q.z),u:0,dur:.55,h:.55};f.pad=q;f.st='hop';}}}}
+function dfTick(dt,T){const on=nightT<.45&&!(WX.kind==='rain'&&WX.p>.3);
+  for(const d of WILD.dfs){const g=d.g;g.visible=on;if(!on)continue;const p=g.position;d.t-=dt;
+    if(d.st==='perch'){for(const w of d.wings)w.rotation.z=w.userData.s*.05;p.copy(d.perch);if(d.t<=0){d.st='fly';d.tgt=null;}continue;}
+    if(!d.tgt||(d.st==='hover'&&d.t<=0)){const r=Math.random();
+      if(r<.18&&OUT.reedTips.length){d.tgt=pick(OUT.reedTips).clone();d.tgt.y+=.04;d.st='toPerch';}
+      else if(r<.4){const q=lakeAt(rand(0,6.28),rand(.1,.85));d.tgt=V3(q.x,WATER_Y+.06,q.z);d.st='dip';}
+      else{const q=lakeAt(rand(0,6.28),rand(.05,1.15));d.tgt=V3(q.x,GY+rand(.5,1.7),q.z);d.st='dart';}}
+    const dx=d.tgt.x-p.x,dy=d.tgt.y-p.y,dz=d.tgt.z-p.z,dist=Math.hypot(dx,dy,dz);
+    if(d.st==='hover'){p.x+=Math.sin(T*7+d.t)*.003;p.y+=Math.sin(T*5.3)*.002;}
+    else if(dist<.08){if(d.st==='toPerch'){d.st='perch';d.perch=d.tgt.clone();d.t=rand(3,8);}else if(d.st==='dip'){ripple(p.x,p.z,.3);d.tgt=V3(p.x,GY+rand(.6,1.3),p.z);d.st='dart';}else{d.st='hover';d.t=rand(.6,2.5);}}
+    else{const sp=Math.min(4.2,dist*3.5+.4);p.x+=dx/dist*sp*dt;p.y+=dy/dist*sp*dt;p.z+=dz/dist*sp*dt;g.rotation.y=dampA(g.rotation.y,Math.atan2(dx,dz),10,dt);}
+    for(const w of d.wings)w.rotation.z=w.userData.s*Math.sin(T*55+(w.position.z>0?0:1.4))*.45;}}
+function sqTick(dt,T){const on=nightT<.5&&!(WX.kind==='rain'&&WX.p>.4);
+  for(const q of WILD.sqs){const g=q.g;g.visible=on;if(!on)continue;q.t-=dt;const tr=q.tree,trR=.26*Math.max(.8,(tr.r-.4)/.32)+.08;
+    const out=V3(CAM_DIR.x,0,CAM_DIR.z).normalize().applyAxisAngle(V3(0,1,0),q.ph%1.2-.6);
+    if(q.st==='run'){const tx=tr.x+out.x*(trR+.05),tz=tr.z+out.z*(trR+.05),dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz);
+      if(d<.15){q.st='up';q.climbH=0;q.top=rand(1.4,2.8);}else{const sp=3.2;g.rotation.y=Math.atan2(dx,dz);g.position.x+=dx/d*sp*dt;g.position.z+=dz/d*sp*dt;
+        g.position.y=GY+Math.abs(Math.sin(T*16))*.12;q.b.rotation.x=Math.sin(T*16)*.15;}}
+    else if(q.st==='up'||q.st==='down'){q.climbH=clamp(q.climbH+(q.st==='up'?1.4:-1.8)*dt,0,q.top);g.position.set(tr.x+out.x*trR,GY+q.climbH,tr.z+out.z*trR);
+      g.rotation.y=Math.atan2(-out.x,-out.z);q.b.rotation.x=q.st==='up'?-Math.PI/2:Math.PI/2;
+      if(q.st==='up'&&q.climbH>=q.top){q.st='perch';q.t=rand(2,5);}if(q.st==='down'&&q.climbH<=0){q.b.rotation.x=0;q.st='sit';q.t=rand(1,3);}}
+    else if(q.st==='perch'){q.tail.rotation.x=Math.sin(T*6)*.25;if(q.t<=0)q.st='down';}
+    else{q.b.rotation.x=-.35;q.tail.rotation.x=Math.sin(T*5)*.2;g.position.y=GY;if(q.t<=0){q.b.rotation.x=0;let nt=pick(q.trees);if(nt===q.tree)nt=pick(q.trees);q.tree=nt;q.st='run';q.ph+=rand(.3,.9);}}}}
+function isShower(){const d=new Date(),m=d.getMonth()+1,day=d.getDate();return (m===12&&day>=13&&day<=15)||(m===8&&day>=11&&day<=13)||(m===1&&day>=3&&day<=4);}
+// 彩虹永远在"看的人"背对太阳的那一侧，跟着人走——所以按当前镜头放：立在画面上方、林子上空，转镜头它也跟着
+function placeRainbow(){const ray=V3(0,.35,.5).unproject(camera).sub(camera.position).normalize();let t=ray.y<-.02?(GY-camera.position.y)/ray.y:140;t=Math.min(t,150);
+  const hit=camera.position.clone().addScaledVector(ray,t),d=Math.hypot(hit.x-camera.position.x,hit.z-camera.position.z),R=d*.3;
+  WILD.rb.forEach((m,i)=>{const r=i?R*1.22:R;m.scale.setScalar(r/(i?90*1.22:90));m.position.set(hit.x,GY-R*.12,hit.z);m.rotation.set(0,Math.atan2(camera.position.x-hit.x,camera.position.z-hit.z),0);});}
+function startRainbow(dbl){WILD.sky.rainT=rand(240,360);WILD.sky.dbl=dbl;
+  WILD.rb.forEach((m,i)=>{m.visible=i===0||dbl;});placeRainbow();
+  if(!WP)toast(dbl?'🌈🌈 雨停了，天上出现了双彩虹！':'🌈 雨停了，天上出现了彩虹！');diary(dbl?'雨停了，天上挂了两道彩虹。':'雨停了，天上挂了一道彩虹。','weather');}
+function startMeteor(){const M=WILD.meteorMesh,dir0=V3(rand(-.6,.6),rand(.45,.8),.5).unproject(camera).sub(camera.position).normalize();
+  const P=camera.position.clone().addScaledVector(dir0,90);const right=V3().setFromMatrixColumn(camera.matrixWorld,0);const d=right.multiplyScalar(Math.random()<.5?1:-1).addScaledVector(V3(0,-1,0),.55).normalize();
+  WILD.sky.meteor={P,d,t:0,len:rand(8,13)};M.visible=true;}
+function skyTick(dt){const S=WILD.sky;
+  if(WILD.prevKind==='rain'&&WX.kind!=='rain'&&nightT<.3&&!S.rainT&&Math.random()<.7)startRainbow(Math.random()<.25);WILD.prevKind=WX.kind;
+  if(S.rainT>0){S.rainT-=dt;S.rain=damp(S.rain,S.rainT>25?1:0,.4,dt);if(S.rainT<=0){S.rainT=0;}}else S.rain=damp(S.rain,0,.6,dt);
+  if(S.rain>.003)placeRainbow();WILD.rb.forEach((m,i)=>{m.material.uniforms.uA.value=S.rain*(1-nightT)*(1-WX.dim*.5);if(S.rain<.003&&!S.rainT)m.visible=false;});
+  if(!S.meteor){if(nightT>.85&&WX.dim<.3){S.meteorT-=dt;if(S.meteorT<=0){S.meteorT=isShower()?rand(12,45):rand(150,420);startMeteor();}}}
+  else{const m=S.meteor,M=WILD.meteorMesh;m.t+=dt;const u=m.t/.9;const head=m.P.clone().addScaledVector(m.d,u*34);
+    const toCam=camera.position.clone().sub(head).normalize(),y=V3().crossVectors(toCam,m.d).normalize(),z=V3().crossVectors(m.d,y);
+    M.matrixAutoUpdate=false;M.matrix.makeBasis(m.d.clone().multiplyScalar(m.len*Math.min(1,u*3)),y.multiplyScalar(.35),z).setPosition(head);M.matrixWorldNeedsUpdate=true;
+    M.material.uniforms.uA.value=Math.sin(Math.min(1,u)*Math.PI)*1.2;
+    if(onScreen(head,1e4))S.lastMeteor={t:performance.now()};
+    if(u>=1){M.visible=false;S.meteor=null;}}}
+function updWild(dt,T){frogTick(dt,T);dfTick(dt,T);sqTick(dt,T);visitorTick(dt,T);skyTick(dt);}
 const HOLES=[];const holeMat=new THREE.MeshStandardMaterial({color:0x6b4a33,roughness:1,transparent:true,depthWrite:false});
 function digHole(x,z,s){const g=new THREE.Group();g.position.set(x,GY+.012,z);scene.add(g);
   const m=new THREE.Mesh(new THREE.CircleGeometry(.32*s,18),holeMat.clone());m.rotation.x=-Math.PI/2;m.renderOrder=1;g.add(m);
@@ -1307,7 +1503,7 @@ function duckUpdate(f,dt,T){const p=f.m.position,b=f.b;f.t-=dt;
 function duckParadeTick(dt){if(DUCK.parade>0){DUCK.parade-=dt;return;}DUCK.paradeCD-=dt;
   if(DUCK.paradeCD<=0&&nightT<.5&&!CRUMBS.length&&OUT.floaties.every(f=>duckWet(f)&&f.st!=='held'&&f.st!=='fall'&&f.st!=='walk')){DUCK.parade=rand(25,40);DUCK.paradeCD=rand(70,140);const L=OUT.floaties[0];L.st='swim';L.t=99;L.tgt=null;quack(L,'排好队~',2);}}
 function updOutdoor(dt,T){
-  updLife(dt,T);dinoReact(dt);
+  updLife(dt,T);updWild(dt,T);dinoReact(dt);
   for(let i=HOLES.length-1;i>=0;i--){const h=HOLES[i];h.t+=dt;if(h.t>150){const a=1-(h.t-150)/20;h.g.children[0].material.opacity=Math.max(0,a);h.g.children[1].scale.setScalar(Math.max(.01,a));if(a<=0){scene.remove(h.g);HOLES.splice(i,1);}}}
   for(let i=OUT.ripples.length-1;i>=0;i--){const r=OUT.ripples[i];r.t+=dt;r.m.scale.setScalar(r.s*(1+r.t*2.2));r.m.material.opacity=.6*(1-r.t/1.4);if(r.t>=1.4){scene.remove(r.m);r.m.material.dispose();OUT.ripples.splice(i,1);}}
   if(OUT.waterU){const U=OUT.waterU;U.uT.value=T;U.uNight.value=nightT;U.uDim.value=WX.dim||0;U.uL.value.copy(LIGHT_DIR.value);if(scene.fog)U.uSky.value.copy(scene.fog.color).lerp(FOG_ZENITH,.75*(1-nightT)).multiplyScalar(.68);}
@@ -1485,7 +1681,8 @@ if(!SYNC.off)try{const r=await fetch(`/api/state?id=${SYNC.id}&prio=${syncPrio()
     if(j.save&&(!SAVE||(j.save.t||0)>=(SAVE.t||0)-5000))SAVE=j.save;SYNC.lastApplied=j.save?.serverT||0;}}catch(e){/* 服务不在：只用本地存档 */}
 const REL=SAVE?.rel||{};// 宠物之间的关系分：-100（死对头）~ 100（好朋友），key = 两个名字排序后用 | 连接
 const DIARY=SAVE?.diary||[];// 日记：{ts,text,kind}
-const FLAGS=SAVE?.flags||{};// 各种"第一次"、今日计数日期等
+const FLAGS=SAVE?.flags||{};
+const DEX=SAVE?.dex||{};// 图鉴：{id:{t 第一次拍到, n 拍到几次, photo 相册照片 id}}// 各种"第一次"、今日计数日期等
 const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
 const relKey=(a,b)=>[a.name,b.name].sort().join('|');
 function rel(a,b){const k=relKey(a,b);if(REL[k]==null)REL[k]=Math.round(rand(-12,22));return REL[k];}
@@ -1806,7 +2003,7 @@ function petData(p){return {name:p.name,sp:p.species,vi:VARIANTS[p.species].inde
   likes:p.likes,hates:p.hates,affection:+p.affection.toFixed(1),pats:p.pats,treats:p.treats,needs:{hunger:+p.needs.hunger.toFixed(1),energy:+p.needs.energy.toFixed(1),joy:+p.needs.joy.toFixed(1)},firsts:p.firsts||{}};}
 function applyPetData(p,d,sameDay){Object.assign(p,{sex:d.sex,age:d.age,birthday:d.birthday,weight:d.weight,likes:d.likes||p.likes,hates:d.hates||p.hates,affection:d.affection??p.affection,firsts:d.firsts||{}});
   if(sameDay){p.pats=d.pats||0;p.treats=d.treats||0;}if(d.needs)Object.assign(p.needs,d.needs);}
-function saveData(){FLAGS.patDay=todayKey();return {v:1,t:Date.now(),patCount,pets:pets.map(petData),rel:REL,diary:DIARY,flags:FLAGS,decor:decorData(),wx:typeof WX!=='undefined'?{kind:WX.kind,until:WX.until,snow:WX.snow}:null};}
+function saveData(){FLAGS.patDay=todayKey();return {v:1,t:Date.now(),patCount,pets:pets.map(petData),rel:REL,diary:DIARY,flags:FLAGS,dex:DEX,decor:decorData(),wx:typeof WX!=='undefined'?{kind:WX.kind,until:WX.until,snow:WX.snow}:null};}
 function saveGame(beacon){let data;try{data=saveData();localStorage.setItem(SAVE_KEY,JSON.stringify(data));}catch(e){console.warn('存档失败',e);return;}
   if(!SYNC.online||SYNC.role!=='leader')return;const url=`/api/save?id=${SYNC.id}`,body=JSON.stringify(data);
   if(beacon&&navigator.sendBeacon){navigator.sendBeacon(url,new Blob([body],{type:'application/json'}));return;}
@@ -1821,6 +2018,7 @@ async function applyRemote(sv){
     applyPetData(p,d,true);}
   for(const k of Object.keys(REL))delete REL[k];Object.assign(REL,sv.rel||{});
   DIARY.length=0;DIARY.push(...(sv.diary||[]));Object.assign(FLAGS,sv.flags||{});
+  for(const [k,v] of Object.entries(sv.dex||{})){const o=DEX[k];if(!o||v.t<o.t)DEX[k]={...v,n:Math.max(v.n||1,o?.n||1)};else o.n=Math.max(o.n||1,v.n||1);}
   if(Array.isArray(sv.decor)&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
   if(typeof sv.patCount==='number'&&sv.flags?.patDay===todayKey()){patCount=sv.patCount;patEl.textContent=patCount;}
   if(!WX.real&&sv.wx&&sv.wx.kind&&sv.wx.kind!==WX.kind){setWeather(sv.wx.kind,true);WX.until=sv.wx.until;}
@@ -2992,13 +3190,40 @@ function gatherAll(){
   Sound.chime();toast('📣 毛孩子们集合啦！转好角度点「拍照」吧~');
 }
 let lastPhoto=null;
+/* ---------- 图鉴：拍照时画面里有谁，就收录谁 ---------- */
+const DEX_LIST=[
+  ['duck','小鸭子','🦆','常见','湖里游来游去的那几只'],['butterfly','蝴蝶','🦋','常见','晴天白天，在花丛和湖边飞'],['frog','青蛙','🐸','常见','蹲在荷叶上，晚上爱呱呱叫'],
+  ['dragonfly','蜻蜓','🪽','常见','白天在湖面上掠过，会停在芦苇尖上'],['brachio','腕龙','🦕','常见','屋后林子里那个长脖子'],['stego','剑龙','🦕','常见','背上一排骨板，常在屋后吃草'],
+  ['squirrel','松鼠','🐿️','少见','白天在屋后的树上爬上爬下'],['fish','锦鲤','🐟','少见','偶尔跃出湖面，得眼疾手快'],['bird','飞鸟','🐦','少见','晴天偶尔有一群从天上飞过'],
+  ['deer','小鹿','🦌','稀有','清晨或傍晚，偶尔来湖边喝水'],['fox','狐狸','🦊','稀有','黄昏和夜里偶尔溜进院子'],['hedgehog','刺猬','🦔','稀有','夜里在屋前的灌木边慢慢走'],
+  ['rainbow','彩虹','🌈','稀有','雨停之后的白天'],['rainbow2','双彩虹','🌈','罕见','雨停后偶尔会出现两道'],['meteor','流星','🌠','罕见','晴朗的深夜，流星雨的日子更多']];
+function dexSeen(){const seen=[],vis=(o,d)=>{const w=o.getWorldPosition?o.getWorldPosition(V3()):o;return onScreen(w,d);};
+  if(OUT.floaties.some(f=>vis(f.m,85)))seen.push('duck');
+  if(LIFE.bf.some(b=>b.g.visible&&vis(b.g,55)))seen.push('butterfly');
+  if(WILD.frogs.some(f=>f.g.visible&&vis(f.g,60)))seen.push('frog');
+  if(WILD.dfs.some(d=>d.g.visible&&vis(d.g,55)))seen.push('dragonfly');
+  for(const d of OUT.dinos){const c=d.root.position.clone();c.y+=7;if(onScreen(c,160))seen.push(d.name==='brachiosaurus'?'brachio':'stego');}
+  if(WILD.sqs.some(q=>q.g.visible&&vis(q.g,75)))seen.push('squirrel');
+  if(LIFE.jump&&vis(LIFE.fish,80))seen.push('fish');
+  if(LIFE.birds.visible&&vis(LIFE.birds,220))seen.push('bird');
+  const v=WILD.visitor;if(v&&vis(v.m.g,v.kind==='hedgehog'?45:85))seen.push(v.kind);
+  if(WILD.sky.rain>.35){seen.push('rainbow');if(WILD.sky.dbl)seen.push('rainbow2');}
+  if(WILD.sky.lastMeteor&&performance.now()-WILD.sky.lastMeteor.t<6000)seen.push('meteor');
+  return [...new Set(seen)];}
+function dexRecord(seen,photoId){const fresh=[];
+  for(const id of seen){const o=DEX[id];if(!o){DEX[id]={t:Date.now(),n:1,photo:photoId||null};fresh.push(id);}else{o.n=(o.n||1)+1;if(!o.photo&&photoId)o.photo=photoId;}}
+  if(fresh.length){const names=fresh.map(id=>DEX_LIST.find(d=>d[0]===id)[1]);toast(`📖 图鉴新收录：${names.join('、')}！`);Sound.chime();
+    diary(`图鉴里多了：${names.join('、')}。`,'photo');FLAGS.dexNew=(FLAGS.dexNew||0)+fresh.length;}
+  try{saveGame();}catch(e){}if(BOOK.open&&BOOK.tab==='dex')renderBook();}
 function takePhoto(){
+  const dexNow=dexSeen();
   POST.render();
   const src=renderer.domElement,cv=document.createElement('canvas');cv.width=src.width;cv.height=src.height;const g=cv.getContext('2d');
   drawSky(g,cv.width,cv.height);g.drawImage(src,0,0);
   lastPhoto=cv.toDataURL('image/png');$('photoImg').src=lastPhoto;
   const d=new Date();$('photoCap').textContent=`毛孩子之家 · ${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()} · ${pets.filter(p=>!p.hidden).length} 只毛孩子 ♡`;
-  albumAdd(cv,'合影 · '+todLabel(tod).replace(/^\S+\s+/,'')+(WX.kind!=='clear'?' · '+WX_LABEL[WX.kind][1]:''));diary('拍了一张全家福，收进了相册 📸','photo');
+  const dexNames=dexNow.filter(id=>!['duck','brachio','stego'].includes(id)).map(id=>DEX_LIST.find(d=>d[0]===id)[1]).slice(0,3);
+  albumAdd(cv,(dexNames.length?dexNames.join('、')+' · ':'合影 · ')+todLabel(tod).replace(/^\S+\s+/,'')+(WX.kind!=='clear'?' · '+WX_LABEL[WX.kind][1]:'')).then(id=>dexRecord(dexNow,id));diary('拍了一张全家福，收进了相册 📸','photo');
   $('flash').classList.remove('go');void $('flash').offsetWidth;$('flash').classList.add('go');Sound.shutter();
   setTimeout(()=>$('photo').classList.add('show'),250);
 }
@@ -3017,9 +3242,9 @@ async function albumAll(){if(SYNC.online){try{const r=await fetch('/api/photos',
 async function idbAll(){await albumDB;if(!ALBUM.db)return[];return new Promise(r=>{const q=albumTx('readonly').getAll();q.onsuccess=()=>r(q.result.sort((a,b)=>b.ts-a.ts));q.onerror=()=>r([]);});}
 async function albumAdd(src,caption){const w=720,h=Math.round(src.height*w/src.width),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(src,0,0,w,h);
   const rec={id:Date.now()+'_'+Math.floor(Math.random()*1e4),ts:Date.now(),caption,url:c.toDataURL('image/jpeg',.85)};
-  if(SYNC.online){try{const r=await fetch('/api/photos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rec)});if(r.ok){if(BOOK.open&&BOOK.tab==='album')renderBook();return;}}catch(e){}}
+  if(SYNC.online){try{const r=await fetch('/api/photos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rec)});if(r.ok){if(BOOK.open&&BOOK.tab==='album')renderBook();return rec.id;}}catch(e){}}
   await albumDB;if(!ALBUM.db)return;albumTx('readwrite').put(rec);
-  const all=await idbAll();for(const x of all.slice(60))albumTx('readwrite').delete(x.id);if(BOOK.open&&BOOK.tab==='album')renderBook();}
+  const all=await idbAll();for(const x of all.slice(60))albumTx('readwrite').delete(x.id);if(BOOK.open&&BOOK.tab==='album')renderBook();return rec.id;}
 async function albumDel(id){if(SYNC.online){try{await fetch('/api/photos/'+encodeURIComponent(id),{method:'DELETE'});}catch(e){}}await albumDB;if(ALBUM.db)albumTx('readwrite').delete(id);}
 // 以前存在浏览器里的照片，连上服务后搬过去（搬完从浏览器里删掉）
 (async()=>{if(!SYNC.online)return;const old=await idbAll();for(const rec of old){try{const r=await fetch('/api/photos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...rec,id:String(rec.id).replace(/[^0-9A-Za-z_]/g,'')})});if(r.ok)albumTx('readwrite').delete(rec.id);}catch(e){break;}}})();
@@ -3030,7 +3255,7 @@ function autoPhoto(caption){if(SYNC.role==='follower')return;if(Date.now()-(FLAG
 /* ---------- 日记本 UI ---------- */
 const BOOK={open:false,tab:'diary',view:null};
 const KIND_ICON={adopt:'🎉',home:'🏠',weather:'🌦️',play:'🎾',dino:'🦕',friend:'💞',rival:'💢',photo:'📸',life:'🐾'};
-{const el=document.createElement('div');el.id='book';el.innerHTML=`<div class="bk"><header><h3>📔 毛孩子日记</h3><button class="tab on" data-t="diary">日记</button><button class="tab" data-t="album">相册</button><button class="x" title="关闭">✕</button></header><div class="body"></div></div>`;document.body.appendChild(el);
+{const el=document.createElement('div');el.id='book';el.innerHTML=`<div class="bk"><header><h3>📔 毛孩子日记</h3><button class="tab on" data-t="diary">日记</button><button class="tab" data-t="album">相册</button><button class="tab" data-t="dex">图鉴</button><button class="x" title="关闭">✕</button></header><div class="body"></div></div>`;document.body.appendChild(el);
   el.addEventListener('pointerdown',e=>{if(e.target===el)toggleBook(false);});el.querySelector('.x').onclick=()=>toggleBook(false);
   el.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{BOOK.tab=b.dataset.t;BOOK.view=null;renderBook();});}
 function toggleBook(v){BOOK.open=v??!BOOK.open;$('book').classList.toggle('show',BOOK.open);if(BOOK.open){BOOK.view=null;renderBook();}}
@@ -3041,6 +3266,18 @@ async function renderBook(){const el=$('book'),body=el.querySelector('.body');el
     for(const [k,list] of byDay){const day=document.createElement('div');day.className='day';const h=document.createElement('h4');h.textContent=k;day.appendChild(h);
       for(const e of list){const r=document.createElement('div');r.className='ent';const t=document.createElement('i');const d=new Date(e.ts);t.textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
         const sp=document.createElement('span');sp.textContent=(KIND_ICON[e.kind]||'🐾')+' '+e.text;r.append(t,sp);day.appendChild(r);}body.appendChild(day);}return;}
+  if(BOOK.tab==='dex'){const photos=await albumAll(),byId=new Map(photos.map(p=>[p.id,p]));const got=DEX_LIST.filter(d=>DEX[d[0]]).length;
+    const head=document.createElement('div');head.className='dexhead';head.innerHTML=`<b>已收集 ${got} / ${DEX_LIST.length}</b><span>拍照时画面里出现的小生物和天象会自动收录。稀有访客出现时会提醒你，快按「拍照」！</span>`;body.appendChild(head);
+    const bar=document.createElement('div');bar.className='dexbar';bar.innerHTML=`<i style="width:${Math.round(got/DEX_LIST.length*100)}%"></i>`;body.appendChild(bar);
+    const grid=document.createElement('div');grid.className='dexgrid';
+    for(const [id,name,emo,rar,hint] of DEX_LIST){const o=DEX[id],c=document.createElement('div');c.className='dexc'+(o?'':' lock')+' r-'+({'常见':'c','少见':'u','稀有':'r','罕见':'e'})[rar];
+      const pic=document.createElement('div');pic.className='pic';const ph=o&&o.photo&&byId.get(o.photo);
+      if(ph){const im=document.createElement('img');im.src=ph.url;im.loading='lazy';pic.appendChild(im);pic.onclick=()=>{BOOK.tab='album';BOOK.view=ph.id;renderBook();};}else{pic.textContent=o?emo:'？';}
+      const t=document.createElement('div');t.className='nm';t.innerHTML=`<b></b><em>${rar}</em>`;t.querySelector('b').textContent=o?`${emo} ${name}`:'？？？';
+      const sub=document.createElement('div');sub.className='hint';
+      if(o){const d=new Date(o.t);sub.textContent=`${d.getMonth()+1}月${d.getDate()}日首次拍到 · 共 ${o.n||1} 次`;}else sub.textContent=hint;
+      c.append(pic,t,sub);grid.appendChild(c);}
+    body.appendChild(grid);return;}
   const all=await albumAll();
   if(BOOK.view){const ph=all.find(x=>x.id===BOOK.view);if(!ph){BOOK.view=null;return renderBook();}
     const box=document.createElement('div');box.className='big';const img=document.createElement('img');img.src=ph.url;const cap=document.createElement('div');const d=new Date(ph.ts);cap.textContent=`${ph.caption} · ${d.getMonth()+1}月${d.getDate()}日 ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
@@ -3442,7 +3679,7 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
