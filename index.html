@@ -557,10 +557,14 @@ function buildCafe(){
 }
 buildCafe();
 /* ---------- 窗前的阳光：晴天白天地板上一块暖暖的光斑，猫最爱去那儿趴着 ---------- */
-const SUNBEAM=(()=>{const tex=canvasTex(128,128,g=>{const gr=g.createRadialGradient(64,64,10,64,64,64);gr.addColorStop(0,'rgba(255,236,190,.9)');gr.addColorStop(.6,'rgba(255,226,170,.5)');gr.addColorStop(1,'rgba(255,220,160,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);});
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(5.2,3.2),new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
-  m.rotation.x=-Math.PI/2;m.position.set(-4,.03,-5.6);m.renderOrder=2;scene.add(m);
-  return {m,on:false,spot(){for(let i=0;i<12;i++){const x=rand(-6,-2),z=rand(-6.6,-4.6);if(isFree(x,z,.45)&&!pets.some(p=>d2(p.pos,{x,z})<1))return V3(x,0,z);}return null;}};})();
+/* ---------- 屋里的阳光：不再画假光斑（会过曝，而且太阳转到前面时也照不进后窗），光影全交给真实阴影。
+   这里只算"猫去哪儿晒太阳"：太阳在房子后面时，把后窗沿光线方向投到地板上就是真实的光斑；太阳在前面时，敞开的前半边地板都晒得到 */
+const SUNBEAM={on:false,spot(){const L=LIGHT_DIR.value;
+  for(let i=0;i<16;i++){let x,z;
+    if(L.z>.15){const u=rand(-2.2,2.2),v=rand(-1.1,1.1),wy=3.05+v,t=wy/-L.y;x=-4+u+L.x*t;z=-8.15+L.z*t;}// 透过后窗的光斑
+    else{x=rand(-9,9);z=rand(1.5,7);}// 太阳在前面：前半边晒得到
+    if(x>-10.4&&x<10.4&&z>-7.4&&z<7.4&&isFree(x,z,.45)&&!pets.some(p=>d2(p.pos,{x,z})<1))return V3(x,0,z);}
+  return null;}};
 
 /* =====================================================================
    外景：草地、灌木小路、池塘、远处森林和山丘、恐龙
@@ -2558,7 +2562,7 @@ function updSky(dt){
   WX.snow=clamp(WX.snow+(WX.kind==='snow'?dt/80*WX.p:-dt/300),0,1);
   if(WX.snow>.6&&FLAGS.snowDay!==todayKey()){FLAGS.snowDay=todayKey();diary('院子被雪盖白了，狗狗们在雪地里打滚。','weather');autoPhoto('第一场雪');}
   updSun();applyLight(k,du*(1-WX.dim*.7),WX.dim,SUN.elK);
-  SUNBEAM.on=k<.2&&WX.dim<.5&&tod>=10&&tod<17;SUNBEAM.m.material.opacity=damp(SUNBEAM.m.material.opacity,SUNBEAM.on?.42:0,1,dt);
+  SUNBEAM.on=k<.2&&WX.dim<.5&&SUN.el>THREE.MathUtils.degToRad(10);
   $('bgDusk').style.opacity=(du*(1-k*.6)*(1-WX.dim*.6)).toFixed(3);$('bgCloud').style.opacity=(WX.dim*(1-k)).toFixed(3);$('bgNight').style.opacity=k.toFixed(3);
   {const r=WX.real,isReal=r&&r.kind===WX.kind&&Date.now()>=WX.manualUntil;$('chipTime').textContent=todLabel(tod)+(isReal?` · ${r.label||WX_LABEL[WX.kind][1]} ${Math.round(r.temp)}°C`:WX.kind!=='clear'?' · '+WX_LABEL[WX.kind][1]:'');}
   // 积雪：草地、树冠慢慢变白
