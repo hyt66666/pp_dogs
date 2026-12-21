@@ -756,28 +756,77 @@ function buildOutdoor(){
   const pondR=a=>1+.11*Math.sin(2*a+1.3)+.07*Math.sin(3*a+.4)+.04*Math.sin(5*a+2.1);OUT.pond={c:PC,r:PR,R:pondR};
   const pondShape=k=>{const s=new THREE.Shape();for(let i=0;i<=72;i++){const a=i/72*Math.PI*2,r=pondR(a)*k;const x=Math.cos(a)*PR[0]*r,z=Math.sin(a)*PR[1]*r;i?s.lineTo(x,-z):s.moveTo(x,-z);}return s;};
   const layer=(k,mat,y,ro=0)=>{const m=om(new THREE.ShapeGeometry(pondShape(k),72),mat,PC.x,y,PC.z);m.rotation.x=-Math.PI/2;m.renderOrder=ro;return m;};
-  layer(1.16,std(0x9b8a62,{roughness:1}),GY+.012);// 泥岸
-  layer(1.0,std(0x6cc0cf,{roughness:.5}),GY+.02);// 浅水
-  layer(.68,std(0x3f97b4,{roughness:.5}),GY+.026);// 深水
-  const waterTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#bfe9f4';g.fillRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.95)';g.lineCap='round';
-    for(let i=0;i<30;i++){const x=rand(0,w),y=rand(0,h),l=rand(14,40);g.lineWidth=rand(1.5,3);g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x+l*.3,y-rand(3,7),x+l*.7,y+rand(3,7),x+l,y);g.stroke();}},[.28,.28]);
-  OUT.water=layer(1.0,std(0x6cc6e0,{map:waterTex,roughness:.08,metalness:.05,transparent:true,opacity:.8,depthWrite:false,emissive:0x2a7fa0,emissiveIntensity:.03}),GY+.045,2);
+  // 湖岸：湿沙 → 干沙 → 渐隐进草地，宽窄不一（顶点色带透明度）
+  const hash1=a=>.5+.5*Math.sin(a*3.1+1.7)*Math.cos(a*5.3+.4)*.8+.2*Math.sin(a*11.7);
+  const ringGeo=(ks,colFn,seg=144)=>{const pos=[],col=[],idx=[];
+    ks.forEach((k0,j)=>{for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,w=k0>1?1+(k0-1)*(.55+.9*hash1(a)):k0,r=pondR(a)*w;pos.push(Math.cos(a)*PR[0]*r,0,Math.sin(a)*PR[1]*r);col.push(...colFn(j,a));}});
+    for(let j=0;j<ks.length-1;j++)for(let i=0;i<seg;i++){const A=j*(seg+1)+i,B=A+seg+1;idx.push(A,A+1,B,A+1,B+1,B);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,4));g.setIndex(idx);g.computeVertexNormals();return g;};
+  const SHORE=[[.36,.31,.22,1],[.5,.43,.3,1],[.63,.57,.41,.85],[.6,.66,.42,.4],[.6,.75,.45,0]];
+  const shore=om(ringGeo([.94,1.0,1.045,1.1,1.2],(j,a)=>{const c=SHORE[j],v=.94+.12*hash1(a*1.7);return [c[0]*v,c[1]*v,c[2]*v,c[3]];}),
+    new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,depthWrite:false,roughness:1}),PC.x,GY+.012,PC.z);shore.renderOrder=1;
+  // 水面：自定义着色——浅水到深水的渐变、流动的波光、随视角的天空反光、太阳高光、岸边一圈白沫；夜里变暗
+  const kGeo=(()=>{const seg=144,ks=[0,.12,.25,.4,.55,.7,.8,.88,.94,.98,1.0],pos=[],kk=[],idx=[];
+    ks.forEach(k0=>{for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,r=pondR(a)*k0;pos.push(Math.cos(a)*PR[0]*r,0,Math.sin(a)*PR[1]*r);kk.push(k0);}});
+    for(let j=0;j<ks.length-1;j++)for(let i=0;i<seg;i++){const A=j*(seg+1)+i,B=A+seg+1;idx.push(A,A+1,B,A+1,B+1,B);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('aK',new THREE.Float32BufferAttribute(kk,1));g.setIndex(idx);return g;})();
+  const WU={uT:{value:0},uNight:{value:0},uDim:{value:0},uL:LIGHT_DIR,uSky:{value:new THREE.Color(0xb6dcec)}};OUT.waterU=WU;
+  const waterMat=new THREE.ShaderMaterial({uniforms:WU,transparent:true,depthWrite:false,
+    vertexShader:`attribute float aK;varying float vK;varying vec3 vW;void main(){vK=aK;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader:`uniform float uT,uNight,uDim;uniform vec3 uL,uSky;varying float vK;varying vec3 vW;
+      float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      void main(){vec2 p=vW.xz;
+        vec3 deep=vec3(.07,.33,.47),mid=vec3(.16,.52,.63),shallow=vec3(.4,.74,.72);
+        vec3 col=mix(deep,mid,smoothstep(0.,.65,vK));col=mix(col,shallow,smoothstep(.6,.97,vK));
+        float a1=n(p*.55+vec2(uT*.06,uT*.03)),a2=n(p*1.4+vec2(-uT*.09,uT*.05)),a3=n(p*.55+vec2(9.,uT*.04));
+        vec3 N=normalize(vec3((a1-.5)*.35+(a2-.5)*.18,1.,(a3-.5)*.35+(a2-.5)*.18));
+        vec3 V=normalize(cameraPosition-vW);
+        float fr=pow(1.-max(dot(N,V),0.),3.);col=mix(col,uSky,fr*.35);
+        vec3 S=normalize(-uL);float sp=pow(max(dot(N,normalize(S+V)),0.),160.)*.8*(1.-uNight)*(1.-uDim*.8);
+        float glint=smoothstep(.72,.9,n(p*2.2+uT*.2))*smoothstep(.55,.9,a2)*.18*(1.-uNight);
+        col+=sp+glint;
+        float foam=smoothstep(.9,.99,vK)*(.45+.55*n(p*3.2+uT*.35))*(1.-smoothstep(.995,1.,vK)*.5);
+        col=mix(col,vec3(1.),foam*.5);
+        col=mix(col,col*vec3(.15,.2,.34)+vec3(.0,.015,.04)*fr,uNight);col*=1.-uDim*.25;
+        float al=mix(.97,.9,smoothstep(.85,1.,vK));
+        gl_FragColor=vec4(col,al);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`});
+  OUT.water=om(kGeo,waterMat,PC.x,GY+.045,PC.z);OUT.water.renderOrder=2;OUT.water.receiveShadow=false;
   const onRim=(a,k)=>{const r=pondR(a)*k;return [PC.x+Math.cos(a)*PR[0]*r,PC.z+Math.sin(a)*PR[1]*r];};
-  // 岸边石头
-  const rockM=[0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80].map(c=>std(c,{roughness:1,flatShading:true}));
-  for(let i=0;i<58;i++){const a=i/58*Math.PI*2+rand(-.04,.04),[x,z]=onRim(a,rand(1.04,1.12)),s=rand(.24,.6);const r=om(new THREE.IcosahedronGeometry(1,0),pick(rockM),x,GY+s*.25,z);r.scale.set(s*rand(1,1.5),s*.55,s*rand(.9,1.3));r.rotation.set(rand(0,.3),rand(0,6.28),rand(0,.3));}
-  // 荷叶 + 荷花
-  const padM=std(0x6fb46b,{roughness:.7,side:THREE.DoubleSide}),flowerM=std(0xff9fc0,{roughness:.6});
-  for(let i=0,n=0;i<120&&n<24;i++){const a=rand(0,6.28),k=rand(.15,.78),[x,z]=onRim(a,k);
-    const r=rand(.3,.5),pad=om(new THREE.CircleGeometry(r,20,.3,5.7),padM,x,GY+.055,z);pad.rotation.set(-Math.PI/2,0,rand(0,6.28));n++;
-    if(Math.random()<.35){const f=new THREE.Group();f.position.set(x+rand(-.1,.1),GY+.07,z+rand(-.1,.1));scene.add(f);
-      for(let j=0;j<6;j++){const p=om(new THREE.SphereGeometry(.09,8,6),flowerM,Math.cos(j)*.08,.06,Math.sin(j)*.08,f);p.scale.set(.7,1.5,.7);p.rotation.z=Math.cos(j)*.5;p.rotation.x=Math.sin(j)*.5;}
-      om(new THREE.SphereGeometry(.05,8,6),std(0xffe27a),0,.09,0,f);}}
-  // 芦苇丛
-  const reedM=std(0x7aa85a,{roughness:1}),catM=std(0x7a5236,{roughness:.9});
-  [.4,1.2,1.9,2.6,3.3,4.1,4.6,5.6].forEach(a0=>{const [cx,cz]=onRim(a0,1.03);
-    for(let j=0;j<9;j++){const h=rand(.9,1.8),x=cx+rand(-.35,.35),z=cz+rand(-.35,.35),r=om(new THREE.CylinderGeometry(.015,.025,h,5),reedM,x,GY+h/2,z);r.rotation.set(rand(-.12,.12),0,rand(-.12,.12));
-      if(Math.random()<.45)om(new THREE.CapsuleGeometry(.045,.22,4,8),catM,x+r.rotation.z*-h*.5,GY+h-.05,z+r.rotation.x*h*.5);}});
+  // 岸边石头：几堆大小错落的石头（有的长了青苔），中间留出草岸
+  const rockM=[0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80].map(c=>std(c,{roughness:1,flatShading:true})),mossM=std(0x8fa877,{roughness:1,flatShading:true});
+  const rockG=[new THREE.DodecahedronGeometry(1,0),new THREE.IcosahedronGeometry(1,0)];
+  const PIER_A=2.25;
+  const CL=[.15,1.05,3.0,3.75,4.6,5.5];
+  CL.forEach((c,ci)=>{const n=4+Math.floor(rand(0,4));for(let i=0;i<n;i++){const big=i===0,a=c+rand(-.16,.16)*(big?.3:1),k=big?rand(1.02,1.1):rand(.97,1.16),[x,z]=onRim(a,k),s=big?rand(.6,.95):i<3?rand(.28,.48):rand(.12,.22);
+    const r=om(pick(rockG),Math.random()<.22?mossM:pick(rockM),x,GY+s*.22,z);r.scale.set(s*rand(1,1.45),s*rand(.5,.75),s*rand(.9,1.3));r.rotation.set(rand(0,.3),rand(0,6.28),rand(0,.3));}});
+  for(let i=0;i<14;i++){const a=rand(0,6.28),[x,z]=onRim(a,rand(1.04,1.2)),s=rand(.08,.16);const r=om(rockG[1],pick(rockM),x,GY+.03,z);r.scale.set(s*1.3,s*.45,s);r.rotation.y=rand(0,6.28);}
+  // 小木栈桥：从岸上伸进水里
+  {const pw=std(0xb9895f,{roughness:.85}),pd=std(0x7a5a43,{roughness:.9}),g=new THREE.Group();const [x0,z0]=onRim(PIER_A,1.16),[x1,z1]=onRim(PIER_A,.8);
+    g.position.set(x0,GY,z0);g.rotation.y=Math.atan2(x1-x0,z1-z0);scene.add(g);const L=Math.hypot(x1-x0,z1-z0);
+    for(let i=0;i<Math.floor(L/.3);i++){const b=om(RBox(1.2,.06,.26,.02),i%3===1?pd:pw,rand(-.02,.02),.22,.2+i*.3,g);b.rotation.y=rand(-.02,.02);}
+    [[-.52,.3],[.52,.3],[-.52,L-.15],[.52,L-.15],[-.52,L*.55],[.52,L*.55]].forEach(([x,z])=>om(new THREE.CylinderGeometry(.06,.07,.6,8),pd,x,.0,z,g));
+    OUT.obst.push({x:x0,z:z0,r:.6});}
+  // 荷叶：三片聚在一起的叶丛，大小、深浅不一，部分开花
+  const padMs=[0x6fb46b,0x5fa65f,0x7fbf72].map(c=>std(c,{roughness:.7,side:THREE.DoubleSide})),petalM=std(0xffa8c8,{roughness:.6}),petalM2=std(0xffd0e0,{roughness:.6});
+  [[.6,.62],[2.75,.7],[5.05,.6]].forEach(([ca,ck])=>{const n=6+Math.floor(rand(0,5));for(let i=0;i<n;i++){const a=ca+rand(-.28,.28),k=clamp(ck+rand(-.18,.2),.3,.86),[x,z]=onRim(a,k);
+    const r=rand(.22,.52),pad=om(new THREE.CircleGeometry(r,22,.25,5.8),pick(padMs),x,GY+.055+rand(0,.004),z);pad.rotation.set(-Math.PI/2,0,rand(0,6.28));
+    if(Math.random()<.3){const f=new THREE.Group();f.position.set(x+rand(-.08,.08),GY+.07,z+rand(-.08,.08));f.rotation.y=rand(0,6);scene.add(f);
+      for(let j=0;j<7;j++){const q=om(new THREE.SphereGeometry(.1,8,6),petalM,Math.cos(j/7*6.28)*.08,.06,Math.sin(j/7*6.28)*.08,f);q.scale.set(.55,1.4,.55);q.rotation.z=Math.cos(j/7*6.28)*.55;q.rotation.x=-Math.sin(j/7*6.28)*.55;}
+      for(let j=0;j<5;j++){const q=om(new THREE.SphereGeometry(.07,8,6),petalM2,Math.cos(j/5*6.28+.3)*.04,.1,Math.sin(j/5*6.28+.3)*.04,f);q.scale.set(.6,1.4,.6);q.rotation.z=Math.cos(j/5*6.28)*.3;q.rotation.x=-Math.sin(j/5*6.28)*.3;}
+      om(new THREE.SphereGeometry(.045,8,6),std(0xffe27a),0,.12,0,f);}}});
+  // 芦苇：挨着石头堆长，丛的大小不一
+  const reedM=std(0x7aa85a,{roughness:1}),reedM2=std(0x93b866,{roughness:1}),catM=std(0x7a5236,{roughness:.9});
+  [[.42,14],[1.3,7],[3.25,11],[4.35,6],[5.75,16]].forEach(([a0,cnt])=>{for(let j=0;j<cnt;j++){const a=a0+rand(-.12,.12),[x,z]=onRim(a,rand(.93,1.05)),h=rand(.7,1.9),
+      r=om(new THREE.CylinderGeometry(.012,.024,h,5),Math.random()<.5?reedM:reedM2,x,GY+h/2,z);r.rotation.set(rand(-.15,.15),0,rand(-.15,.15));
+      if(Math.random()<.35)om(new THREE.CapsuleGeometry(.04,.2,4,8),catM,x+r.rotation.z*-h*.5,GY+h-.05,z+r.rotation.x*h*.5);}});
+  // 岸边小草丛（实例化，一个 draw call）
+  {const bladeG=new THREE.ConeGeometry(.035,.36,3);bladeG.translate(0,.18,0);const N=420,im=new THREE.InstancedMesh(bladeG,std(0x7fb865,{roughness:1}),N),d=new THREE.Object3D(),c=new THREE.Color();let n=0;
+    for(let t=0;t<70&&n<N;t++){const a=rand(0,6.28);if(Math.abs(wrapA(a-PIER_A))<.18)continue;const [x,z]=onRim(a,rand(1.12,1.32));for(let b=0;b<6&&n<N;b++){d.position.set(x+rand(-.15,.15),GY,z+rand(-.15,.15));d.rotation.set(rand(-.35,.35),rand(0,6),rand(-.35,.35));d.scale.setScalar(rand(.6,1.25));d.updateMatrix();im.setMatrixAt(n,d.matrix);im.setColorAt(n,c.setHSL(.27+rand(-.03,.03),.45,.42+rand(-.07,.07)));n++;}}
+    im.count=n;im.instanceMatrix.needsUpdate=true;im.instanceColor.needsUpdate=true;scene.add(im);}
   // 小鸭子：在湖里自己游、扎猛子、理毛、排队游，能拎起来、撸、喂（逻辑见 duckUpdate）
   const duck=(c,i)=>{const g=new THREE.Group();scene.add(g);const m=std(c,{roughness:.6}),orange=std(0xff9f43);
     const b=new THREE.Group();g.add(b);
@@ -1246,7 +1295,7 @@ function updOutdoor(dt,T){
   updLife(dt,T);dinoReact(dt);
   for(let i=HOLES.length-1;i>=0;i--){const h=HOLES[i];h.t+=dt;if(h.t>150){const a=1-(h.t-150)/20;h.g.children[0].material.opacity=Math.max(0,a);h.g.children[1].scale.setScalar(Math.max(.01,a));if(a<=0){scene.remove(h.g);HOLES.splice(i,1);}}}
   for(let i=OUT.ripples.length-1;i>=0;i--){const r=OUT.ripples[i];r.t+=dt;r.m.scale.setScalar(r.s*(1+r.t*2.2));r.m.material.opacity=.6*(1-r.t/1.4);if(r.t>=1.4){scene.remove(r.m);r.m.material.dispose();OUT.ripples.splice(i,1);}}
-  if(OUT.water){OUT.water.material.map.offset.x+=dt*.018;OUT.water.material.map.offset.y+=dt*.011;}
+  if(OUT.waterU){const U=OUT.waterU;U.uT.value=T;U.uNight.value=nightT;U.uDim.value=WX.dim||0;}
   // 小鸭子
   if(OUT.pond){duckParadeTick(dt);for(const f of OUT.floaties)duckUpdate(f,dt,T);updCrumbs(dt);}
   for(const d of OUT.dinos)d.update(dt,T);
@@ -3106,7 +3155,6 @@ function applyLight(k,du=0,dim=0,elK=1){
   lamps.forEach(L=>L.l.intensity=L.base*k);
   bulbMats.forEach(m=>m.emissiveIntensity=lerp(.5,3.2,k));lampBulbMat.emissiveIntensity=lerp(.3,3,k);decorGlowMat.opacity=.5*k*k;
   skyMatN.opacity=lerp(.12,.2,k);renderer.toneMappingExposure=lerp(1,1.12,k);// 玻璃夜里稍微反光一点
-  if(OUT.water)OUT.water.material.emissiveIntensity=lerp(.03,.35,k);// 夜里池塘泛一点月光
 }
 
 /* =====================================================================
