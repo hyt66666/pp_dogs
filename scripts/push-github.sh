@@ -34,7 +34,7 @@ echo "gh-main 里的作者邮箱："; git log gh-main --format='%ae%n%ce' | sort
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-git init -q --template= "$TMP/pub"
+git init -q --bare --template= "$TMP/pub"
 cd "$TMP/pub"
 git fetch -q --no-tags "$REPO" refs/heads/gh-main:refs/heads/main
 if [ -n "$(git for-each-ref refs/notes)" ]; then echo "临时仓库里出现了 notes，没推"; exit 1; fi
