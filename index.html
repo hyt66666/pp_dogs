@@ -753,9 +753,11 @@ const trailPt=(i,r,j=0)=>({x:TRAILS[i].sx*r+TRAILS[i].cz*j,z:TRAILS[i].cz*r-TRAI
 function onTrail(x,z,w=10){for(const T of TRAILS){const al=x*T.sx+z*T.cz,pe=Math.abs(x*T.cz-z*T.sx);if(al>50&&pe<w)return true;}return false;}
 /* 树和恐龙的深度图（正交、沿 LIGHT_DIR 看过去）：只有「极致」会渲；恐龙会动，所以每帧更新（恐龙用图层 7 从主场景里挑出来） */
 const TREEMAP={W:110,far:420,rt:null,cam:null,dcam:null,sc:null,mat:null,
-  u:{uTM:{value:null},uTMat:{value:new THREE.Matrix4()},uTOn:{value:0},uTOp:{value:0},uTExt:{value:new THREE.Vector3(220,220,419)}},
-  update(){const T=TREEMAP,L=LIGHT_DIR.value;
-    if(!T.rt){T.rt=new THREE.WebGLRenderTarget(4096,4096,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthTexture:new THREE.DepthTexture(4096,4096,THREE.UnsignedIntType)});
+  u:{uTM:{value:null},uTMat:{value:new THREE.Matrix4()},uTOn:{value:0},uTOp:{value:0},uTExt:{value:new THREE.Vector3(220,220,419)},uTN:{value:new THREE.Vector2(16,32)}},n:0,
+  update(){const T=TREEMAP,L=LIGHT_DIR.value,Q=QUALITY.p,S=Q.treeMap;
+    if(T.rt&&T.rt.width!==S){T.rt.depthTexture.dispose();T.rt.dispose();T.rt=null;}
+    if(T.rt&&T.n++%Q.treeEvery)return;
+    if(!T.rt){T.rt=new THREE.WebGLRenderTarget(S,S,{format:THREE.RedFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthTexture:new THREE.DepthTexture(S,S,THREE.UnsignedIntType)});
       T.cam=new THREE.OrthographicCamera(-T.W,T.W,T.W,-T.W,1,T.far);T.sc=new THREE.Scene();const m=T.mat=new THREE.MeshBasicMaterial({colorWrite:false});T.cam.layers.enable(7);T.dcam=T.cam.clone();T.dcam.layers.set(7);
       for(const src of OUT.treeSrc){const i=new THREE.InstancedMesh(src.geometry,m,src.count);i.instanceMatrix=src.instanceMatrix;i.count=src.count;i.frustumCulled=false;T.sc.add(i);}
       T.u.uTM.value=T.rt.depthTexture;}
@@ -766,9 +768,9 @@ const TREEMAP={W:110,far:420,rt:null,cam:null,dcam:null,sc:null,mat:null,
     renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;
     T.u.uTMat.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(T.cam.projectionMatrix).multiply(T.cam.matrixWorldInverse);}};
 /* 画质档位（见 applyQuality） */
-const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true,soft:true,rays:true},
-  high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false},
-  mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false},
+const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true,soft:true,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
+  high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,tree:[12,20],treeMap:4096,treeEvery:2},
+  mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,tree:[8,14],treeMap:2048,treeEvery:3},
   low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false}};
 const RES_PRESETS={full:{name:'100%',k:1},r75:{name:'75%',k:.75},r50:{name:'50%',k:.5}};
 const QUALITY={level:'high',res:'full',p:Q_PRESETS.high,frame:0,fps:60,lastT:performance.now(),aoPass:false};
@@ -792,19 +794,27 @@ function buildOutdoor(){
 varying vec2 vGW;uniform sampler2D uTM;uniform mat4 uTMat;uniform float uTOn,uTOp;uniform vec3 uTExt;
 float pIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 vec2 pVog(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
-float treeLit(vec3 w){vec3 c=(uTMat*vec4(w,1.)).xyz;if(c.x<.005||c.x>.995||c.y<.005||c.y>.995)return 1.;
+uniform vec2 uTN;
+/* 返回这点被树 / 恐龙遮掉多少光（0~1，已含深浅）。物理依据：
+   太阳是个圆面，半影宽度 = 挡光物沿光线到地面的距离 × 太阳张角 → 树根处距离≈0，边缘锐；树冠高，边缘虚
+   影子里剩下的是天光：越贴近根部，天空被挡得越多、又没有叶缝漏光 → 越深；树冠离得远，散射光和漏光补进来 → 越浅
+   取平均距离时离得近的挡光物权重大，不然树根会被头顶的树冠"平均"糊掉 */
+float treeShade(vec3 w){vec3 c=(uTMat*vec4(w,1.)).xyz;if(c.x<.005||c.x>.995||c.y<.005||c.y>.995)return 0.;
   vec3 a=(uTMat*vec4(1.,0.,0.,0.)).xyz,b=(uTMat*vec4(0.,0.,1.,0.)).xyz;float D=a.x*b.y-a.y*b.x;vec2 g=vec2(b.y*a.z-a.y*b.z,a.x*b.z-b.x*a.z)/D;
-  float phi=pIGN(gl_FragCoord.xy)*6.2831853,sum=0.,cnt=0.;
-  for(int i=0;i<14;i++){vec2 o=pVog(i,14.,phi)*2.4/uTExt.xy;float z=texture2D(uTM,c.xy+o).x,r=c.z+dot(g,o);if(z<r-.0008){sum+=r-z;cnt+=1.;}}
-  if(cnt<.5)return 1.;float w2=clamp(sum/cnt*uTExt.z*.06,.12,2.4),lit=0.;
-  for(int i=0;i<22;i++){vec2 o=pVog(i,22.,phi)*w2/uTExt.xy;lit+=step(c.z+dot(g,o)-.0006,texture2D(uTM,c.xy+o).x);}return lit/22.;}
+  float phi=pIGN(gl_FragCoord.xy)*6.2831853,sum=0.,wt=0.;
+  for(int i=0;i<16;i++){if(float(i)>=uTN.x)break;float ti=float(i)*2.39996323+phi,R=1.9*pow(float(i)/uTN.x,1.7);/* 越靠中心越密，第一个就是正中心，细树干才不会漏掉 */vec2 o=vec2(cos(ti),sin(ti))*R/uTExt.xy;float z=texture2D(uTM,c.xy+o).x,h=(c.z+dot(g,o)-z)*uTExt.z;
+    /* 只有半影够得着这里的挡光物才算数：离得近的东西影响范围小 */
+    if(h>.22&&R<h*.075+.14){float k=1./(h+.35);sum+=h*k;wt+=k;}}
+  if(wt<=0.)return 0.;float h=sum/wt,r=clamp(h*.062,.045,1.7),lit=0.;
+  for(int i=0;i<32;i++){if(float(i)>=uTN.y)break;vec2 o=pVog(i,uTN.y,phi)*r/uTExt.xy;lit+=step(c.z+dot(g,o)-.0005,texture2D(uTM,c.xy+o).x);}
+  return (1.-lit/uTN.y)*mix(2.5,1.4,smoothstep(0.,10.,h));}
 float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
 {float a=gn(vGW*.045),b=gn(vGW*.13+7.3),c=gn(vGW*.6+2.1);float m=a*.65+b*.35;
  diffuseColor.rgb*=mix(vec3(.86,.93,.84),vec3(1.06,1.04,.9),smoothstep(.3,.75,m));diffuseColor.rgb*=.96+.08*c;}`)
       .replace('#include <opaque_fragment>',`#include <opaque_fragment>
-if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.0116),uTOp*(1.-treeLit(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
+if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.0116),min(.68,uTOp*treeShade(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
   ground.material.customProgramCacheKey=()=>'groundVar';
 
   // ---------- 远处山丘 ----------
@@ -839,10 +849,14 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   // 树影：和恐龙一样的平面投影（远处的树也有影子，跟着太阳转、太阳低时拉长）；模板缓冲保证重叠处不叠黑
   const tsm=new THREE.MeshBasicMaterial({color:0x2a3a1c,transparent:true,opacity:.26,depthWrite:false,stencilWrite:true,stencilRef:0,stencilFunc:THREE.EqualStencilFunc,stencilZPass:THREE.IncrementStencilOp});
   tsm.onBeforeCompile=sh=>{sh.uniforms.uL=LIGHT_DIR;sh.uniforms.uY={value:GY+.025};
-    sh.vertexShader='uniform vec3 uL;uniform float uY;\n'+sh.vertexShader.replace('#include <project_vertex>',
-      'vec4 lp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n lp=instanceMatrix*lp;\n#endif\nvec4 wp=modelMatrix*lp;wp.xyz-=uL*((wp.y-uY)/uL.y);wp.y=uY;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;');};
+    sh.fragmentShader='varying float vH;\n'+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.a*=mix(2.2,1.25,smoothstep(0.,7.,vH));');
+    sh.vertexShader='uniform vec3 uL;uniform float uY;varying float vH;\n'+sh.vertexShader.replace('#include <project_vertex>',
+      'vec4 lp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n lp=instanceMatrix*lp;\n#endif\nvec4 wp=modelMatrix*lp;vH=wp.y-uY;wp.xyz-=uL*((wp.y-uY)/uL.y);wp.y=uY;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;');};
   tsm.customProgramCacheKey=()=>'treeShadow';OUT.treeShadowMat=tsm;
   for(const src of [trunks,cones,balls]){const sh=new THREE.InstancedMesh(src.geometry,tsm,src.count);sh.instanceMatrix=src.instanceMatrix;sh.count=src.count;sh.frustumCulled=false;sh.renderOrder=1;scene.add(sh);(OUT.treeShadows||(OUT.treeShadows=[])).push(sh);(OUT.treeSrc||(OUT.treeSrc=[])).push(src);}
+  {const g=new THREE.PlaneGeometry(2,2);g.rotateX(-Math.PI/2);const tex=canvasTex(128,128,c=>{const gr=c.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.2,'rgba(255,255,255,1)');gr.addColorStop(.3,'rgba(255,255,255,.62)');gr.addColorStop(.52,'rgba(255,255,255,.24)');gr.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=gr;c.fillRect(0,0,128,128);});
+    const T=TREES.filter(t=>Math.abs(hillY(t.x,t.z)-GY)<.1),m=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial({map:tex,color:0x1d2b12,transparent:true,opacity:.6,depthWrite:false}),T.length);
+    T.forEach((t,i)=>{const s=(t.r-.4)/.32;dm.position.set(t.x,GY+.02,t.z);dm.rotation.set(0,0,0);dm.scale.set(s*1.3,1,s*1.3);dm.updateMatrix();m.setMatrixAt(i,dm.matrix);});m.frustumCulled=false;m.renderOrder=1;scene.add(m);OUT.treeFoot=m;}
 
   // ---------- 屋前灌木、小花、踏脚石、路灯 ----------
   const bushM=[std(0x6fb46b,{roughness:1}),std(0x5aa25e,{roughness:1}),std(0x82c27a,{roughness:1})];
@@ -1056,7 +1070,8 @@ function yardFree(x,z,rad){
 function yardPoint(near,maxD,rad){for(let i=0;i<80;i++){let x,z;if(near){const a=rand(0,6.28),d=rand(1.5,maxD);x=near.x+Math.sin(a)*d;z=near.z+Math.cos(a)*d;}else{x=rand(YARD.x0,YARD.x1);z=rand(YARD.z0,YARD.z1);}
   if(yardFree(x,z,rad))return V3(x,GY,z);}return V3(6,GY,11.5);}
 // 出入口：屋前踏脚石那里、屋子右边；in 在屋里地板上，out 在草地上
-const DOORS=[{in:V3(2.6,0,7.2),out:V3(2.6,GY,10.3)},{in:V3(10.2,0,1.2),out:V3(12.7,GY,1.2)}];
+/* 屋前的 in 点别放在 (2.6,7.2)：那儿有盆绿植，宠物会一直往花盆里挤、出不了门 */
+const DOORS=[{in:V3(1.3,0,7.0),out:V3(2.6,GY,10.3)},{in:V3(10.2,0,1.2),out:V3(12.7,GY,1.2)}];
 // 院子路点：屋前灌木外侧一条、屋子和湖之间一条、湖的外圈；直线走不通时绕路点
 const YARD_WP=[[-8,11.8],[-2,11.8],[2.6,11.4],[7,11.8],[11.6,11.9],[13.7,10.2],[13.7,5],[13.7,-2.5],[13.6,-8.3],[19,12.6],[26,12.6],[33,12],[37.3,6],[37.3,-3],[33,-8.4],[24,-8.6],[18,-8.6]].map(([x,z])=>V3(x,GY,z));
 function yardSegFree(a,b,rad){const n=Math.max(2,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.4));for(let i=1;i<n;i++){const t=i/n;if(!yardFree(lerp(a.x,b.x,t),lerp(a.z,b.z,t),rad))return false;}return true;}
@@ -1227,7 +1242,9 @@ class Dino{
     if(this.state==='walk'&&!this.peek){const pr=this.prog;if(pr.x==null){pr.x=p.x;pr.z=p.z;}pr.t+=dt;pr.d+=this.speedNow*dt;
       if(pr.t>2.5){const got=Math.hypot(p.x-pr.x,p.z-pr.z);if(pr.d>2&&got<pr.d*.3){if(!this.pickTarget()){this.state='idle';this.t=rand(2,5);}}
         pr.t=0;pr.d=0;pr.x=p.x;pr.z=p.z;}}
-    const run=Math.min(1,this.speedNow/this.speed),ph0=this.phase;this.phase+=dt*this.speedNow/this.stride*Math.PI;
+    /* 腿跟实际挪动的距离走（上一帧末到这一帧末，包含被别的恐龙推开的部分） */
+    if(this.gx!=null&&dt>0){const al=((p.x-this.gx)*Math.sin(this.heading)+(p.z-this.gz)*Math.cos(this.heading))/dt;this.gaitSp=damp(this.gaitSp||0,clamp(al,0,this.speedNow),10,dt);}this.gx=p.x;this.gz=p.z;
+    const gs=this.gaitSp||0,run=Math.min(1,gs/this.speed),ph0=this.phase;this.phase+=dt*gs/this.stride*Math.PI;
     // 每迈一步：脚下扬一点尘土，离得近的话闷闷地"咚"一声
     if(run>.2&&Math.floor(ph0/Math.PI)!==Math.floor(this.phase/Math.PI))dinoStep(this);
     for(const L of this.legs)L.g.rotation.x=Math.sin(this.phase+L.o)*this.R.amp*run;
@@ -2145,6 +2162,28 @@ async function syncTick(){if(SYNC.off)return;if(!SYNC.online&&Math.random()>.2)r
 // 饿了的提醒合并：8 秒内饿的攒成一条，免得一群同时饿时刷屏
 const HUNGRY_Q=[];setInterval(()=>{if(!HUNGRY_Q.length)return;const ns=[...new Set(HUNGRY_Q.splice(0))];
   toast(ns.length===1?`${ns[0]} 饿啦，快去投喂 🍖`:`${ns.slice(0,3).join('、')}${ns.length>3?` 等 ${ns.length} 只`:''} 饿啦，快去投喂 🍖`);},8000);
+/* ---------- 寻路：格子 A*（屋里和院子各一张），拿到路线后把能直达的拐点去掉 ----------
+   起点、终点附近允许"挤一挤"（贴着饭盆、床、椅子的目标点本来就在障碍边上），所以被占的格子不是禁止，只是很贵 */
+const NAV={cell:.5};
+function navFree(out,x,z,r){return out?yardFree(x,z,r):isFree(x,z,r);}
+function navSeg(out,ax,az,bx,bz,r){const L=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.ceil(L/.22));for(let i=1;i<n;i++){const t=i/n;if(!navFree(out,ax+(bx-ax)*t,az+(bz-az)*t,r))return false;}return true;}
+function navPath(out,ax,az,bx,bz,r){
+  if(navSeg(out,ax,az,bx,bz,r))return null;
+  const B=out?YARD:{x0:WALK.minX,x1:WALK.maxX,z0:WALK.minZ,z1:WALK.maxZ},c=NAV.cell,W=Math.floor((B.x1-B.x0)/c)+1,H=Math.floor((B.z1-B.z0)/c)+1;
+  const ix=x=>clamp(Math.round((x-B.x0)/c),0,W-1),iz=z=>clamp(Math.round((z-B.z0)/c),0,H-1),S=iz(az)*W+ix(ax),E=iz(bz)*W+ix(bx);
+  const g=new Float32Array(W*H).fill(1e9),from=new Int32Array(W*H).fill(-1),done=new Uint8Array(W*H),fr=new Int8Array(W*H).fill(-1),heap=[];
+  const X=i=>B.x0+(i%W)*c,Z=i=>B.z0+Math.floor(i/W)*c,hh=i=>Math.hypot(X(i)-bx,Z(i)-bz);
+  const push=(i,f)=>{let k=heap.length;heap.push([f,i]);while(k){const q=(k-1)>>1;if(heap[q][0]<=heap[k][0])break;[heap[q],heap[k]]=[heap[k],heap[q]];k=q;}};
+  const pop=()=>{const t=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let k=0;for(;;){let m=2*k+1;if(m>=heap.length)break;if(m+1<heap.length&&heap[m+1][0]<heap[m][0])m++;if(heap[k][0]<=heap[m][0])break;[heap[k],heap[m]]=[heap[m],heap[k]];k=m;}}return t[1];};
+  g[S]=0;push(S,hh(S));let hit=false;
+  while(heap.length){const i=pop();if(done[i])continue;done[i]=1;if(i===E){hit=true;break;}const x=i%W,z=(i-x)/W;
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dz)continue;const nx=x+dx,nz=z+dz;if(nx<0||nz<0||nx>=W||nz>=H)continue;const j=nz*W+nx;if(done[j])continue;
+      if(fr[j]<0)fr[j]=navFree(out,X(j),Z(j),r)?1:0;const nearEnd=Math.hypot(X(j)-ax,Z(j)-az)<1||hh(j)<1;if(!fr[j]&&!nearEnd)continue;
+      const n=g[i]+Math.hypot(dx,dz)*c*(fr[j]?1:4);if(n<g[j]){g[j]=n;from[j]=i;push(j,n+hh(j));}}}
+  if(!hit)return null;
+  const pts=[];for(let i=E;i!==S&&i>=0;i=from[i])pts.push([X(i),Z(i)]);pts.reverse();if(pts.length)pts[pts.length-1]=[bx,bz];
+  const res=[];let cx=ax,cz=az,i=0;while(i<pts.length){let j=pts.length-1;while(j>i&&!navSeg(out,cx,cz,pts[j][0],pts[j][1],r))j--;res.push(pts[j]);[cx,cz]=pts[j];i=j+1;}
+  return res;}
 let PID=0;const _cc=V3(),_ca=V3(),_cb=V3(),_avNb=[];
 class Pet{
   constructor({name,species,variant,trait,pos}){
@@ -2429,7 +2468,7 @@ class Pet{
   busy(){return ['held','fall','jump'].includes(this.state);}
   freeForSocial(){return !this.hidden&&!this.out&&detailPet!==this&&!this.surface&&['idle','wander','sit','loaf'].includes(this.state);}
 
-  setState(s,dur){
+  setState(s,dur){this.nav=null;this.detour=null;this.closeEnough=false;
     if(s!=='eat'&&s!=='goEat'&&this.bowl){this.bowl.eaters.delete(this);this.bowl=null;}
     if(s!=='sleep'&&s!=='goSleep'&&this.bed){this.bed.claimed=null;this.bed=null;}
     if(s!=='goPerch'&&s!=='jump'){this.tSurf=null;this.landing=null;}
@@ -2543,15 +2582,46 @@ class Pet{
 
   /* ---------- 移动 ---------- */
   moveTo(tg,speed,arrive=.3,noStuck=false){
-    const dt=this.dt,dx=tg.x-this.pos.x,dz=tg.z-this.pos.z,d=Math.hypot(dx,dz);
-    if(d<arrive){this.brake(dt);return true;}
-    const [sx,sz]=d>arrive+.5?this.avoid(dx,dz,d):[dx,dz];const want=Math.atan2(sx,sz);this.heading=dampA(this.heading,want,speed>2.5?9:6,dt);
+    const dt=this.dt,d=Math.hypot(tg.x-this.pos.x,tg.z-this.pos.z);
+    if(d<arrive||(this.closeEnough&&d<1.5)){this.closeEnough=false;this.nav=null;this.detour=null;this.brake(dt);return true;}
+    let wx=tg.x,wz=tg.z,via=false;
+    if(!this.surface&&!this.swimming){
+      const N=this.nav,moved=N?Math.hypot(tg.x-N.x,tg.z-N.z):1e9;
+      if(!N||N.out!==!!this.out||(N.t-=dt)<0||moved>(d>3?1:.45))this.nav={x:tg.x,z:tg.z,out:!!this.out,t:rand(1.6,2.4),path:navPath(!!this.out,this.pos.x,this.pos.z,tg.x,tg.z,this.rad*.92)};
+      const P=this.nav.path;if(P){while(P.length>1&&Math.hypot(P[0][0]-this.pos.x,P[0][1]-this.pos.z)<.38)P.shift();if(P.length>1){[wx,wz]=P[0];via=true;}}
+      const D=this.detour;if(D){D.t-=dt;if(D.t<=0||Math.hypot(D.x-this.pos.x,D.z-this.pos.z)<.25){this.detour=null;this.nav=null;}else{wx=D.x;wz=D.z;via=true;}}
+    }
+    const dx=wx-this.pos.x,dz=wz-this.pos.z,dw=Math.hypot(dx,dz)||1e-4;
+    const [sx,sz]=(via||d>arrive+.5)&&!this.detour?this.avoid(dx,dz,dw):[dx,dz];const want=Math.atan2(sx,sz);this.heading=dampA(this.heading,want,speed>2.5?9:6,dt);
     const face=Math.cos(wrapA(want-this.heading));
-    const sp=speed*Math.max(0,face)**2*(d<1.2?.45+.55*d/1.2:1);
-    this.speedNow=damp(this.speedNow,sp,speed>2.5?8:5,dt);
+    const sp=speed*Math.max(0,face)**2*(!via&&d<1.2?.45+.55*d/1.2:1);
+    this.speedNow=damp(this.speedNow,sp,speed>2.5?8:5,dt);this.wantSp=sp;
     this.pos.x+=Math.sin(this.heading)*this.speedNow*dt;this.pos.z+=Math.cos(this.heading)*this.speedNow*dt;
-    if(!noStuck){this.progT+=dt;if(this.progT>2.2){if(this.progRef-d<.35){this.progRef=Infinity;this.progT=0;if(d<1.6)return true;this.decide();return false;}this.progRef=d;this.progT=0;}}
     return false;
+  }
+  /* 每帧最后（碰撞、互推都算完）调用：
+     gaitSp = 朝前实际挪动的速度，腿的动画只认它，顶着东西走不动时腿就停，不会原地踏步；
+     想走却走不动超过半秒 → 往旁边让一步；连续几次都不行 → 离得近就算到了，否则换个事做 */
+  settle(dt){
+    if(this.lx==null||this.busy()||dt<=0){this.lx=this.pos.x;this.lz=this.pos.z;this.gaitSp=0;this.blockT=0;this.wantSp=0;return;}
+    const mx=(this.pos.x-this.lx)/dt,mz=(this.pos.z-this.lz)/dt,al=mx*Math.sin(this.heading)+mz*Math.cos(this.heading);this.lx=this.pos.x;this.lz=this.pos.z;
+    const real=clamp(al,0,this.speedNow);this.gaitSp=damp(this.gaitSp||0,real,real<(this.gaitSp||0)?16:12,dt);
+    if(this.speedNow>real+.4)this.speedNow=damp(this.speedNow,real+.4,10,dt);
+    const w=this.wantSp||0;this.wantSp=0;
+    if(w>.25&&real<Math.min(.3*w,.35)&&this.stateT>.25)this.blockT=(this.blockT||0)+dt;else this.blockT=Math.max(0,(this.blockT||0)-dt*1.5);
+    this.blockN=Math.max(0,(this.blockN||0)-dt*.12);
+    if(this.blockT>.45){this.blockT=0;this.unstick();}
+  }
+  unstick(){
+    const tg=this.target&&this.target.x!=null?this.target:null,n=this.blockN=(this.blockN||0)+1;this.nav=null;this.detour=null;
+    if(n>3.2){this.blockN=0;this.speedNow=0;
+      if(tg&&d2(this.pos,tg)<1.5){this.closeEnough=true;return;}
+      this.setState('idle',rand(.6,1.6));return;}
+    if(this.swimming||this.surface)return;
+    /* 统一先往自己的右手边让，两只顶头碰上就会各走一边 */
+    const o0=this.heading;for(const L of [1.5,1,.7])for(const a of [-1.2,-1.8,1.2,1.8,-2.5,2.5]){const b=o0+a,x=this.pos.x+Math.sin(b)*L,z=this.pos.z+Math.cos(b)*L;
+      if(!navFree(!!this.out,x,z,this.rad*.9))continue;let ok=true;for(const q of pets)if(q!==this&&!q.hidden&&q.surface===this.surface&&Math.hypot(q.pos.x-x,q.pos.z-z)<this.cr+q.cr+.15){ok=false;break;}
+      if(!ok)continue;this.detour={x,z,t:1.3};return;}
   }
   // 两个圆组成的胶囊分别推出障碍物，头和屁股都不会再插进家具
   circle(k,out){const o=this.offs[k];return out.set(this.pos.x+Math.sin(this.heading)*o,0,this.pos.z+Math.cos(this.heading)*o);}
@@ -2867,7 +2937,7 @@ class Pet{
     const P=this.P,S=this.S,st=this.state,sp=this.sp;
     // 所有姿态键都要有默认值：下面只插值 T 里出现的键，漏写的（roll/scratch/bow/arch）做完一次就永远回不来 → 一直四脚朝天
     const T={crouch:0,sit:0,stretch:0,air:0,dangle:0,kick:0,eye:1,tailLift:.62,tailAmp:.3,tailSpd:2.2,tailWrap:0,earBack:0,tongue:0,roll:0,scratch:0,bow:0,arch:0};
-    const moving=this.speedNow>.25;
+    const gs=this.gaitSp||0,moving=gs>.2;
     switch(st){
       case 'sit':case 'pose':T.sit=1;if(st==='pose')T.tailLift=.9;break;
       case 'loaf':T.crouch=1;T.eye=.55;T.tailLift=.12;T.tailWrap=.5;T.tailAmp=.12;break;
@@ -2925,14 +2995,14 @@ class Pet{
     P.headYaw=damp(P.headYaw,yaw,7,dt);P.headPitch=damp(P.headPitch,pitch,7,dt);P.headRoll=damp(P.headRoll,roll,5,dt);
 
     this.shuffle=Math.max(0,this.shuffle-dt*2);
-    const mv=this.speedNow/sp.speed,hop=!!sp.hop;
+    const mv=gs/sp.speed,hop=!!sp.hop;
     let amp=Math.min(1,mv)*.5+Math.max(0,Math.min(1,mv-1))*.25;amp=Math.max(amp,this.shuffle*.3);
     // 步频按"有效腿长"算：着地那半拍脚往后蹬的速度 ≈ 身体前进速度，脚就不会在地上滑（平均 |cos| = 2/π）
     if(!this.gaitL&&!hop&&P.sit<.05&&P.crouch<.05&&P.roll<.05&&!this.busy())this.calibGait();
     const legL=this.gaitL||Math.max(.2,this.hip*this.size*.8);
     // 游泳不踩地，划水节奏固定，只随速度稍快一点
     if(this.swimming)this.walkPhase+=dt*(4.2+2.4*Math.min(1,mv));else
-    this.walkPhase+=dt*((hop?this.speedNow*4.2/this.size:this.speedNow*Math.PI/(2*legL*Math.max(amp,.12)*GAIT_K))+this.shuffle*6);
+    this.walkPhase+=dt*((hop?gs*4.2/this.size:gs*Math.PI/(2*legL*Math.max(amp,.12)*GAIT_K))+this.shuffle*6);
     if(this.glbM&&this.glbM.kind==='sit')return this.swimming?this.poseRabbit(dt,t,0,0):this.poseRabbit(dt,t,mv,amp);// 兔子下水就安静地浮着
     const gallop=mv>1.7&&!hop;
     const bob=this.swimming?Math.sin(t*2.3+this.id)*.035:hop?Math.abs(Math.sin(this.walkPhase*.5))*.3*Math.min(1,mv):Math.abs(Math.sin(this.walkPhase*2))*.02*Math.min(1.5,mv);
@@ -3252,6 +3322,7 @@ function updSun(){const d=sunDirAt(tod),day=nightOf(tod)<.5;
   const pe=Math.max(el,THREE.MathUtils.degToRad(10)),hx=d.x,hz=d.z,hl=Math.hypot(hx,hz)||1;
   LIGHT_DIR.value.set(-hx/hl*Math.cos(pe),-Math.sin(pe),-hz/hl*Math.cos(pe));
   // 树影：白天跟着太阳高度变化，太阳快落山时变淡，夜里几乎没有
+  if(OUT.treeFoot)OUT.treeFoot.material.opacity=.6*(1-nightOf(tod)*.45);
   if(OUT.treeShadowMat)OUT.treeShadowMat.opacity=.26*(1-nightOf(tod)*.8)*(1-WX.dim*.75)*clamp(el/THREE.MathUtils.degToRad(8),.25,1);}
 const FOG_ZENITH=new THREE.Color(0x9fd2ef),FOG_DAY=new THREE.Color(0xe2efe6),FOG_DUSK=new THREE.Color(0xeac9b2),FOG_CLOUD=new THREE.Color(0xd5dbd9),FOG_NIGHT=new THREE.Color(0x1c1d42);
 scene.fog=new THREE.Fog(FOG_DAY.getHex(),55,250);
@@ -3770,7 +3841,7 @@ const POST=(()=>{
   let gtao=null;
   const P={on:true,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
-      if(QUALITY.p.soft){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
+      if(QUALITY.p.tree){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
       ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
       renderer.setRenderTarget(rs);renderer.clear();renderer.render(scene,camera);
       if(P.bloom){bright.uniforms.tD.value=rs.texture;bright.uniforms.uTh.value=lerp(1.5,.55,k);pass(bright,b1);
@@ -3803,7 +3874,7 @@ function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv]
   if(OUT.water){OUT.water.material.uniforms.uRefl.value=Q.refl?1:0;if(Q.refl){const [w,h]=OUT.waterRes;OUT.water.getRenderTarget().setSize(Math.round(w*Q.refl),Math.round(h*Q.refl));}}
   if(sun.shadow.mapSize.x!==Q.shadow){sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
   renderer.shadowMap.autoUpdate=Q.shadowEvery===1;renderer.shadowMap.needsUpdate=true;
-  POST.rays=!!Q.rays;TREEMAP.u.uTOn.value=Q.soft?1:0;for(const m of OUT.treeShadows||[])m.visible=!Q.soft;for(const d of OUT.dinos)d.shadowMesh.visible=!Q.soft;
+  POST.rays=!!Q.rays;TREEMAP.u.uTOn.value=Q.tree?1:0;if(Q.tree)TREEMAP.u.uTN.value.set(Q.tree[0],Q.tree[1]);for(const m of OUT.treeShadows||[])m.visible=!Q.tree;for(const d of OUT.dinos)d.shadowMesh.visible=!Q.tree;
   {const ty=Q.soft?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;if(renderer.shadowMap.type!==ty){renderer.shadowMap.type=ty;scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true;});}}
   if(Q.grass)buildDenseGrass();if(OUT.denseGrass)OUT.denseGrass.visible=!!Q.grass;
   try{localStorage.setItem('pp_quality',lv);}catch(e){}
@@ -3842,7 +3913,7 @@ function tick(){
   for(const p of pets)if(!p.hidden)p.update(dt,T);
   groundFix();
   updOutdoor(dt,T);
-  separate();
+  separate();for(const p of pets)if(!p.hidden)p.settle(dt);
   for(let i=bowls.length-1;i>=0;i--){bowls[i].update(dt);if(bowls[i].dead)bowls.splice(i,1);}
   for(let i=balls.length-1;i>=0;i--){balls[i].update(dt);if(balls[i].dead)balls.splice(i,1);}
   steamT-=dt;if(steamT<=0&&steamSources.length){steamT=.35;fx('steam',pick(steamSources).clone());}
@@ -3870,7 +3941,9 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+/* 快进宠物（测试用，不渲染） */
+function simPets(dt,t){for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
+window.__cafe={simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
