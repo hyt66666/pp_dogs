@@ -161,6 +161,20 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 #side.glass .bar.h u{background:linear-gradient(90deg,#fbbf77,#f59e57)}#side.glass .bar.e u{background:linear-gradient(90deg,#7dd3fc,#60a5fa)}#side.glass .bar.j u{background:linear-gradient(90deg,#f9a8d4,#f472b6)}
 #side.glass #adopt{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;padding:10px;font-weight:600;background:var(--g-primary);box-shadow:var(--g-primary-sh)}
 #side.glass #adopt .ico{width:17px;height:17px;stroke-width:2.2}
+/* 设置 */
+#setBtn{border:none;width:28px;height:28px;border-radius:99px;display:grid;place-items:center;cursor:pointer;color:var(--g-mut);background:rgba(255,255,255,.55);box-shadow:var(--g-btn);margin-left:2px}
+#setBtn:hover,#setBtn.on{color:var(--g-indigo);background:rgba(255,255,255,.85)}#setBtn .ico{width:16px;height:16px}
+#settings{position:fixed;left:18px;top:62px;width:290px;padding:14px 16px 12px;z-index:9;opacity:0;pointer-events:none;transform:translateY(-6px);transition:opacity .2s,transform .2s;font-size:13px}
+#settings.show{opacity:1;pointer-events:auto;transform:none}
+#settings h4{margin:0 0 10px;font-size:14px;font-weight:600}
+#settings .row{display:flex;align-items:center;gap:10px}#settings .lb{color:var(--g-mut);min-width:32px}
+#settings .seg{display:flex;flex:1;padding:3px;border-radius:99px;background:rgba(255,255,255,.45);box-shadow:inset 0 1px 2px rgba(90,50,30,.12)}
+#settings .seg button{flex:1;border:none;background:transparent;font:inherit;font-size:12.5px;color:var(--g-mut);padding:5px 0;border-radius:99px;cursor:pointer;transition:all .15s}
+#settings .seg button.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
+#settings .desc{margin:9px 0 4px;color:var(--g-mut);font-size:12px;line-height:1.5}
+#settings .fps{margin:4px 0;font-size:12px;color:var(--g-mut)}#settings .fps b{color:var(--g-txt);font-variant-numeric:tabular-nums}
+#settings .note{margin:6px 0 0;font-size:11px;color:var(--g-mut);opacity:.8;line-height:1.5}
+
 /* 布景面板：在工具栏上方，只在布景模式显示 */
 #decorBar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(8px);display:flex;align-items:center;gap:2px;padding:6px;border-radius:18px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:5}
 body.decorOn #decorBar{opacity:1;pointer-events:auto;transform:translateX(-50%)}
@@ -238,7 +252,7 @@ body.decorOn #hint{bottom:166px}
   #toast{top:auto;bottom:96px}
 }
 /* 壁纸模式：只留场景和宠物头顶的气泡 */
-body.wallpaper #decorBar,body.wallpaper #sideTab,body.wallpaper #status,body.wallpaper #timebar,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
+body.wallpaper #settings,body.wallpaper #decorBar,body.wallpaper #sideTab,body.wallpaper #status,body.wallpaper #timebar,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
 body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpaper #book{display:none!important}
 /* 日记本 + 相册 */
 #book{position:fixed;inset:0;background:rgba(40,25,20,.4);display:none;place-items:center;z-index:18}
@@ -288,7 +302,8 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 <div id="scene"></div>
 <div id="labels"></div>
 
-<div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span></div>
+<div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span><button id="setBtn" type="button" title="设置" aria-label="设置"><span class="ic" data-i="gear"></span></button></div>
+<div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">画质</span><div class="seg"><button data-q="high" type="button">高清</button><button data-q="mid" type="button">均衡</button><button data-q="low" type="button">流畅</button></div></div><p class="desc" id="qDesc"></p><p class="fps">当前帧率 <b id="fpsNow">--</b> fps</p><p class="note">电脑带不动、画面卡顿时选「流畅」。设置会同步到桌面壁纸。</p></div>
 <div id="timebar" class="glass" title="拖动调整时间；点「实时」回到现在"><span class="tbIc" id="tbIc"></span><div class="tbTrack"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><div class="tbTicks"><i>0</i><i>6</i><i>12</i><i>18</i><i>24</i></div></div><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span><span id="tbNowLb">实时</span></button></div>
 
 <aside id="side" class="glass">
@@ -345,6 +360,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* =====================================================================
    工具函数
@@ -671,7 +687,7 @@ function buildCafe(){
   const lampLight=(x,y,z,i)=>{const l=new THREE.PointLight(0xffc98a,0,16,1.5);l.position.set(x,y,z);scene.add(l);lamps.push({l,base:i});};
   lampLight(-10.3,2.75,3.6,9);lampLight(1,3.8,-1.5,7);lampLight(7.2,3.4,-5,6);lampLight(4,3.8,4.2,6);lampLight(-5.8,3.6,1.6,6);lampLight(-4,3.4,-6,5);
 }
-buildCafe();
+const _cafeN0=scene.children.length;buildCafe();const CAFE_TOP=scene.children.slice(_cafeN0);
 /* ---------- 窗前的阳光：晴天白天地板上一块暖暖的光斑，猫最爱去那儿趴着 ---------- */
 /* ---------- 屋里的阳光：不再画假光斑（会过曝，而且太阳转到前面时也照不进后窗），光影全交给真实阴影。
    这里只算"猫去哪儿晒太阳"：太阳在房子后面时，把后窗沿光线方向投到地板上就是真实的光斑；太阳在前面时，敞开的前半边地板都晒得到 */
@@ -703,6 +719,11 @@ function hillGeo(){const g=new THREE.SphereGeometry(1,28,14,0,Math.PI*2,0,Math.P
 const TRAILS=[-2.27,-2.86,2.79,-1.69,-1.11].map(a=>({sx:Math.sin(a),cz:Math.cos(a)}));
 const trailPt=(i,r,j=0)=>({x:TRAILS[i].sx*r+TRAILS[i].cz*j,z:TRAILS[i].cz*r-TRAILS[i].sx*j});
 function onTrail(x,z,w=10){for(const T of TRAILS){const al=x*T.sx+z*T.cz,pe=Math.abs(x*T.cz-z*T.sx);if(al>50&&pe<w)return true;}return false;}
+/* 画质档位（见 applyQuality） */
+const Q_PRESETS={high:{name:'高清',dpr:2,msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true},
+  mid:{name:'均衡',dpr:1.5,msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true},
+  low:{name:'流畅',dpr:1,msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false}};
+const QUALITY={level:'high',p:Q_PRESETS.high,frame:0,fps:60,lastT:performance.now()};
 const OUT={water:null,pond:null,floaties:[],dinos:[],obst:[],ripples:[],pads:[],reedTips:[]};
 function om(geo,mat,x=0,y=0,z=0,parent=scene,cast=false){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);(OUT.meshes||(OUT.meshes=[])).push(m);return m;}
 const blobTex=canvasTex(128,128,g=>{const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.5)');gr.addColorStop(.6,'rgba(0,0,0,.25)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);});
@@ -799,10 +820,10 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   // 水面：真实倒影（Reflector 从水面下的镜像机位再渲一遍场景，被波纹扭动）+ 浅深渐变 + 菲涅尔 + 太阳高光 + 岸边白沫
   const RW=Math.min(1024,Math.round(innerWidth*.6)),RH=Math.round(RW*innerHeight/innerWidth);
   const water=new Reflector(kGeo,{textureWidth:RW,textureHeight:RH,clipBias:.003,shader:{name:'PondWater',
-    uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},uT:{value:0},uNight:{value:0},uDim:{value:0},uL:{value:new THREE.Vector3(0,-1,0)},uSky:{value:new THREE.Color(0xb6dcec)}},
+    uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},uRefl:{value:1},uT:{value:0},uNight:{value:0},uDim:{value:0},uL:{value:new THREE.Vector3(0,-1,0)},uSky:{value:new THREE.Color(0xb6dcec)}},
     vertexShader:`uniform mat4 textureMatrix;attribute float aK;varying vec4 vUv;varying float vK;varying vec3 vW;
       void main(){vK=aK;vUv=textureMatrix*vec4(position,1.);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uNight,uDim;uniform vec3 uL,uSky;varying vec4 vUv;varying float vK;varying vec3 vW;
+    fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uNight,uDim,uRefl;uniform vec3 uL,uSky;varying vec4 vUv;varying float vK;varying vec3 vW;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       void main(){vec2 p=vW.xz;
@@ -810,7 +831,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
         vec3 N=normalize(vec3((a1-.5)*.3+(a2-.5)*.16+(a4-.5)*.06,1.,(a3-.5)*.3+(a2-.5)*.16+(a4-.5)*.06));
         vec3 V=normalize(cameraPosition-vW);float ndv=max(dot(N,V),0.);
         vec4 uv=vUv;uv.xy+=vec2(N.x,N.z)*uv.w*.055;
-        vec4 r=texture2DProj(tDiffuse,uv);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.));
+        vec4 r=uRefl>.5?texture2DProj(tDiffuse,uv):vec4(0.);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.));
         vec3 deep=vec3(.04,.22,.32),mid=vec3(.09,.38,.47),shallow=vec3(.26,.58,.55);
         vec3 body=mix(deep,mid,smoothstep(0.,.65,vK));body=mix(body,shallow,smoothstep(.62,.98,vK));
         body*=mix(1.,.2,uNight)*(1.-uDim*.25);
@@ -824,7 +845,8 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
       }`}});
   water.material.transparent=true;water.material.depthWrite=false;
   water.rotation.x=-Math.PI/2;water.position.set(PC.x,GY+.045,PC.z);water.renderOrder=2;scene.add(water);
-  const WU=water.material.uniforms;OUT.waterU=WU;OUT.water=water;
+  const WU=water.material.uniforms;OUT.waterU=WU;OUT.water=water;OUT.waterRes=[RW,RH];
+  {const orig=water.onBeforeRender;let n=0;water.onBeforeRender=function(r,sc,c){n++;const Q=QUALITY.p;if(!Q.refl)return;if(Q.reflEvery>1&&n%Q.reflEvery)return;orig.call(this,r,sc,c);};}
   const onRim=(a,k)=>{const r=pondR(a)*k;return [PC.x+Math.cos(a)*PR[0]*r,PC.z+Math.sin(a)*PR[1]*r];};
   // 岸边石头：几堆大小错落的石头（有的长了青苔），中间留出草岸
   const rockM=[0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80].map(c=>std(c,{roughness:1,flatShading:true})),mossM=std(0x8fa877,{roughness:1,flatShading:true});
@@ -942,6 +964,23 @@ function decorRotate(d){const step=d*Math.PI/4;if(DECOR.ghost){DECOR.ghostRot+=s
 // 院子里离屋子近的立体物件（灌木、路灯、长椅、岸边石头、芦苇…）投真实阴影；平的（水面、荷叶、草地）不投
 for(const m of OUT.meshes||[]){const g=m.geometry.type;if(['ShapeGeometry','CircleGeometry','PlaneGeometry','RingGeometry'].includes(g))continue;
   const wp=m.getWorldPosition(V3());if(Math.hypot(wp.x-13,wp.z-2)<42&&wp.y<8)m.castShadow=true;}
+// 合并院子里不会动的小物件（石头、灌木、花、芦苇、荷叶、踏脚石、栈桥…）：同一种材质合成一次绘制，画面不变，绘制次数少很多
+const MAT_IDENT=new Set([...bulbMats,lampBulbMat]),MAT_SHARED=new Map();
+function matKey(m){if(MAT_IDENT.has(m))return m.uuid;const h=c=>c&&c.getHexString?c.getHexString():'-';
+  return [m.type,h(m.color),m.roughness,m.metalness,h(m.emissive),m.emissiveIntensity,m.map?.uuid,m.normalMap?.uuid,m.alphaMap?.uuid,m.flatShading,m.side,m.vertexColors,m.opacity].join('|');}
+function mergeStatic(list,skip){const groups=new Map(),moving=new Set(skip);let n0=0;
+  for(const m of list){if(!m.parent||m.isInstancedMesh||m.material.transparent||m.material.onBeforeCompile!==THREE.Material.prototype.onBeforeCompile)continue;
+    let p=m,dyn=false;while(p){if(moving.has(p)){dyn=true;break;}p=p.parent;}if(dyn)continue;
+    const mk=matKey(m.material);if(!MAT_SHARED.has(mk))MAT_SHARED.set(mk,m.material);const k=mk+'|'+m.castShadow+'|'+m.receiveShadow+'|'+m.renderOrder;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
+  let made=0;for(const ms of groups.values()){if(ms.length<2)continue;
+    const geos=ms.map(m=>{m.updateWorldMatrix(true,false);let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);
+      if(!g.attributes.normal)g.computeVertexNormals();if(!g.attributes.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));g.applyMatrix4(m.matrixWorld);return g;});
+    const merged=mergeGeometries(geos,false);if(!merged)continue;geos.forEach(g=>g.dispose());
+    const mm=new THREE.Mesh(merged,MAT_SHARED.get(matKey(ms[0].material)));mm.castShadow=ms[0].castShadow;mm.receiveShadow=ms[0].receiveShadow;mm.renderOrder=ms[0].renderOrder;scene.add(mm);
+    for(const m of ms){m.parent.remove(m);n0++;}made++;}
+  return [n0,made];}
+OUT.mergeInfo=mergeStatic(OUT.meshes||[],OUT.floaties.map(f=>f.m));
+{const cm=[];for(const t of CAFE_TOP)t.traverse(o=>{if(o.isMesh)cm.push(o);});OUT.mergeCafe=mergeStatic(cm,[pompom,clockH,clockM]);}
 /* ---------- 院子：宠物能出门的区域（屋前 + 屋右，绕开湖和障碍物；屋后是恐龙的地盘，不去） ---------- */
 const YARD={x0:-11,x1:38.5,z0:-9,z1:13.2},HOUSE={x0:-11.35,x1:11.35,z0:-8.35,z1:8.35};
 const WATER_Y=GY+.045;
@@ -2029,6 +2068,7 @@ async function applyRemote(sv){
     applyPetData(p,d,true);}
   for(const k of Object.keys(REL))delete REL[k];Object.assign(REL,sv.rel||{});
   DIARY.length=0;DIARY.push(...(sv.diary||[]));Object.assign(FLAGS,sv.flags||{});
+  if(sv.flags&&Q_PRESETS[sv.flags.quality]&&sv.flags.quality!==QUALITY.level)applyQuality(sv.flags.quality);
   for(const [k,v] of Object.entries(sv.dex||{})){const o=DEX[k];if(!o||v.t<o.t)DEX[k]={...v,n:Math.max(v.n||1,o?.n||1)};else o.n=Math.max(o.n||1,v.n||1);}
   if(Array.isArray(sv.decor)&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
   if(typeof sv.patCount==='number'&&sv.flags?.patDay===todayKey()){patCount=sv.patCount;patEl.textContent=patCount;}
@@ -3060,6 +3100,7 @@ const ICONS={
   mailbox:'<path d="M12 21v-9M5 12V8a4 4 0 0 1 8 0v4zM9 4h7a4 4 0 0 1 4 4v4h-7"/><path d="M16 8V4.5"/>',
   move:'<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>',
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   back:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
 };
@@ -3321,6 +3362,13 @@ const ACTIONS={
 };
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();setMode(b.dataset.mode);}));
 document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();ACTIONS[b.dataset.act]();}));
+// 设置面板
+const Q_DESC={high:'完整画质：倒影、辉光、清晰阴影、高分辨率。',mid:'略降分辨率，倒影隔帧更新，阴影稍软，基本看不出区别。',low:'最省性能：不画水面倒影和辉光，分辨率和阴影降低，低配电脑选这个。'};
+function updSettingsUI(){$('qDesc').textContent=Q_DESC[QUALITY.level];document.querySelectorAll('#settings [data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===QUALITY.level));}
+$('setBtn').onclick=e=>{e.stopPropagation();const s=$('settings').classList.toggle('show');$('setBtn').classList.toggle('on',s);if(s)updSettingsUI();};
+document.querySelectorAll('#settings [data-q]').forEach(b=>b.onclick=()=>{Sound.ensure();applyQuality(b.dataset.q,true);updSettingsUI();toast(`画质已切到「${Q_PRESETS[b.dataset.q].name}」`);});
+addEventListener('pointerdown',e=>{if($('settings').classList.contains('show')&&!$('settings').contains(e.target)&&e.target!==$('setBtn')&&!$('setBtn').contains(e.target)){$('settings').classList.remove('show');$('setBtn').classList.remove('on');}},true);
+setInterval(()=>{if($('settings').classList.contains('show'))$('fpsNow').textContent=Math.round(QUALITY.fps);},500);
 // 宠物栏收起 / 展开：记在本机，下次打开保持
 function setSideFold(v){document.body.classList.toggle('sideFold',v);try{localStorage.setItem('pp_sideFold',v?'1':'0');}catch(e){}}
 $('sideFold').onclick=()=>setSideFold(true);$('sideTab').onclick=()=>setSideFold(false);
@@ -3631,27 +3679,41 @@ const POST=(()=>{
         gl_FragColor=vec4(clamp(g,0.,1.)*a,a);}`,depthTest:false,depthWrite:false,transparent:false});
   let rs=null,ra,rb,b1,b2;
   const mk=(w,h,o)=>new THREE.WebGLRenderTarget(w,h,Object.assign({type:THREE.HalfFloatType,depthBuffer:false},o||{}));
-  function ensure(){renderer.getDrawingBufferSize(sz);const w=sz.x,h=sz.y;if(rs&&rs.width===w&&rs.height===h)return;
-    [rs,ra,rb,b1,b2].forEach(t=>t&&t.dispose());rs=mk(w,h,{samples:4,depthBuffer:true,stencilBuffer:true});ra=mk(w,h);rb=mk(w,h);
+  function ensure(){renderer.getDrawingBufferSize(sz);const w=sz.x,h=sz.y;if(rs&&rs.width===w&&rs.height===h&&rs.samples===P.samples)return;
+    [rs,ra,rb,b1,b2].forEach(t=>t&&t.dispose());rs=mk(w,h,{samples:P.samples,depthBuffer:true,stencilBuffer:true});ra=mk(w,h);rb=mk(w,h);
     const bw=Math.max(1,w>>2),bh=Math.max(1,h>>2);b1=mk(bw,bh);b2=mk(bw,bh);}
   const pass=(mat,tgt)=>{quad.material=mat;renderer.setRenderTarget(tgt);renderer.render(fs,cam);};
   const _f=new THREE.Vector3();
-  const P={on:true,tilt:false,
+  const P={on:true,tilt:false,samples:4,bloom:true,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
       renderer.setRenderTarget(rs);renderer.clear();renderer.render(scene,camera);
-      bright.uniforms.tD.value=rs.texture;bright.uniforms.uTh.value=lerp(1.5,.55,k);pass(bright,b1);
+      if(P.bloom){bright.uniforms.tD.value=rs.texture;bright.uniforms.uTh.value=lerp(1.5,.55,k);pass(bright,b1);
       const bw=b1.width,bh=b1.height;
-      for(const st of [1,2.2]){blur.uniforms.tD.value=b1.texture;blur.uniforms.uDir.value.set(st/bw,0);pass(blur,b2);blur.uniforms.tD.value=b2.texture;blur.uniforms.uDir.value.set(0,st/bh);pass(blur,b1);}
+      for(const st of [1,2.2]){blur.uniforms.tD.value=b1.texture;blur.uniforms.uDir.value.set(st/bw,0);pass(blur,b2);blur.uniforms.tD.value=b2.texture;blur.uniforms.uDir.value.set(0,st/bh);pass(blur,b1);}}
       _f.copy(controls.target).project(camera);const fy=clamp(_f.y*.5+.5,.25,.75);
       tilt.uniforms.uFocus.value=fy;tilt.uniforms.uMax.value=1.8*dpr;
       let src=rs;if(P.tilt){/* 移轴：用户觉得看着晕，默认关掉 */
         tilt.uniforms.tD.value=rs.texture;tilt.uniforms.uDir.value.set(1/w,0);pass(tilt,ra);
         tilt.uniforms.tD.value=ra.texture;tilt.uniforms.uDir.value.set(0,1/h);pass(tilt,rb);src=rb;}
-      comp.uniforms.tD.value=src.texture;comp.uniforms.tB.value=b1.texture;comp.uniforms.uBloom.value=lerp(.22,.75,k);comp.uniforms.uWarm.value=1-k*.7;pass(comp,null);}};
+      comp.uniforms.tD.value=src.texture;comp.uniforms.tB.value=b1.texture;comp.uniforms.uBloom.value=P.bloom?lerp(.22,.75,k):0;comp.uniforms.uWarm.value=1-k*.7;pass(comp,null);}};
   return P;})();
+/* ---------- 画质：在设置里手动选（默认高清，不自动降），网页和壁纸共用一份 ----------
+   高清：现在的样子；均衡：1.5 倍分辨率、倒影半分辨率隔帧更新、阴影 2048；流畅：1 倍分辨率、不画倒影、阴影 1024 隔帧更新、不做辉光 */
+function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv];QUALITY.level=lv;QUALITY.p=Q;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,Q.dpr));onResize();
+  POST.samples=Q.msaa;POST.bloom=Q.bloom;
+  if(OUT.water){OUT.water.material.uniforms.uRefl.value=Q.refl?1:0;if(Q.refl){const [w,h]=OUT.waterRes;OUT.water.getRenderTarget().setSize(Math.round(w*Q.refl),Math.round(h*Q.refl));}}
+  if(sun.shadow.mapSize.x!==Q.shadow){sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
+  renderer.shadowMap.autoUpdate=Q.shadowEvery===1;renderer.shadowMap.needsUpdate=true;
+  try{localStorage.setItem('pp_quality',lv);}catch(e){}
+  document.querySelectorAll('#settings [data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===lv));
+  if(save){FLAGS.quality=lv;try{saveGame();}catch(e){}}}
+{let q=new URLSearchParams(location.search).get('quality');if(!Q_PRESETS[q])q=FLAGS.quality;if(!Q_PRESETS[q]){try{q=localStorage.getItem('pp_quality');}catch(e){}}applyQuality(Q_PRESETS[q]?q:'high');}
 function tick(){
   requestAnimationFrame(tick);
+  {const now=performance.now(),raw=now-QUALITY.lastT;QUALITY.lastT=now;if(raw>0&&raw<1000)QUALITY.fps=QUALITY.fps*.95+(1000/raw)*.05;
+    QUALITY.frame++;if(QUALITY.p.shadowEvery>1&&QUALITY.frame%QUALITY.p.shadowEvery===0)renderer.shadowMap.needsUpdate=true;}
   const dt=Math.min(clock.getDelta(),.05);T+=dt;
   camRight.setFromMatrixColumn(camera.matrixWorld,0);
   if(ptrDirty||holding||holdingDuck||DECOR.drag){ptrDirty=false;updatePointer();}
@@ -3690,7 +3752,7 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={QUALITY,applyQuality,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
