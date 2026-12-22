@@ -827,7 +827,7 @@ const SUNMASK={u:{uSM:{value:null}},a:null,b:null,
     go(M.dn,map,M.a);M.ex.uniforms.d.value.set(1/256,0);go(M.ex,M.a,M.b);M.ex.uniforms.d.value.set(0,1/256);go(M.ex,M.b,M.a);M.u.uSM.value=M.a.texture;
     renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;renderer.shadowMap.needsUpdate=nu;}};
 /* 画质档位（见 applyQuality） */
-const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:5120,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true,soft:34,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
+const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:5120,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,aoK:.5,rayDiv:4,grass:true,soft:34,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
   high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:5120,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:22,tree:[12,20],treeMap:4096,treeEvery:2},
   mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2560,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:15,tree:[8,14],treeMap:2048,treeEvery:3},
   low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false}};
@@ -4055,7 +4055,18 @@ const POST=(()=>{
   let r1=null,r2=null,r3=null,r4=null;const _sz=[],_rc=new THREE.Color();
   function hideFx(){_sz.length=0;scene.traverse(o=>{if(o.isMesh&&o.visible&&!Array.isArray(o.material)&&o.material.transparent&&!o.material.depthWrite&&o!==OUT.ground&&o!==OUT.water){o.visible=false;_sz.push(o);}});}
   let gtao=null;
-  const P={on:true,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
+  /* 遮蔽在小画布上算，放大时比较深度，只取和当前像素同一个面上的邻居，轮廓不会糊出一圈 */
+  const aoMix=new THREE.ShaderMaterial({uniforms:{tD:{value:null},tA:{value:null},tZ:{value:null},uRes:{value:new THREE.Vector2()},uNF:{value:new THREE.Vector2()},uK:{value:.85}},vertexShader:VS,
+    fragmentShader:`uniform sampler2D tD,tA;uniform highp sampler2D tZ;uniform vec2 uRes,uNF;uniform float uK;varying vec2 vUv;
+      float lz(vec2 u){float z=texture2D(tZ,u).x;return uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x));}
+      void main(){float z=lz(vUv),s=0.,W=0.;vec2 p=vUv*uRes-.5,f=fract(p),b=floor(p)+.5;
+        for(int i=0;i<4;i++){vec2 o=vec2(float(i&1),float(i>>1)),u=(b+o)/uRes,k=mix(1.-f,f,o);
+          float w=(k.x*k.y+.002)/(.002+abs(lz(u)-z)/z);s+=texture2D(tA,u).x*w;W+=w;}
+        vec4 c=texture2D(tD,vUv);gl_FragColor=vec4(c.rgb*mix(1.,s/W,uK),c.a);}`,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});
+  function sizeAO(w,h){const k=QUALITY.p.aoK||1,aw=Math.ceil(w*k),ah=Math.ceil(h*k),G=gtao;if(G.width===w&&G.height===h&&G.gtaoRenderTarget.width===aw&&G.gtaoRenderTarget.height===ah)return;
+    G.setSize(w,h);G.gtaoRenderTarget.setSize(aw,ah);G.pdRenderTarget.setSize(aw,ah);G.gtaoMaterial.uniforms.resolution.value.set(aw,ah);G.pdMaterial.uniforms.resolution.value.set(aw,ah);
+    G.updatePdMaterial({radius:Math.max(6*k,3.5)});aoMix.uniforms.uRes.value.set(aw,ah);}
+  const P={on:true,get gtao(){return gtao;},tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       if(QUALITY.p.tree){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
       if(QUALITY.p.soft)SUNMASK.update();
@@ -4068,14 +4079,15 @@ const POST=(()=>{
       tilt.uniforms.uFocus.value=fy;tilt.uniforms.uMax.value=1.8*dpr;
       let src=rs;
       if(P.ao){/* 极致：环境光遮蔽，物体和地面、墙角接触的地方有柔和的暗部 */
-        if(!gtao){gtao=new GTAOPass(scene,camera,w,h);gtao.output=GTAOPass.OUTPUT.Default;gtao.blendIntensity=.85;gtao.updateGtaoMaterial({radius:1.1,distanceExponent:1.6,thickness:1.2,scale:1,samples:16,distanceFallOff:1});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:16});}
-        if(gtao.width!==w||gtao.height!==h)gtao.setSize(w,h);
-        QUALITY.aoPass=true;hideFx();gtao.render(renderer,ra,rs);for(const o of _sz)o.visible=true;QUALITY.aoPass=false;src=ra;}
+        if(!gtao){gtao=new GTAOPass(scene,camera,w,h);gtao.output=GTAOPass.OUTPUT.Off;gtao.updateGtaoMaterial({radius:1.1,distanceExponent:1.6,thickness:1.2,scale:1,samples:16,distanceFallOff:1});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:16});}
+        sizeAO(w,h);
+        QUALITY.aoPass=true;hideFx();gtao.render(renderer,ra,rs);for(const o of _sz)o.visible=true;QUALITY.aoPass=false;
+        {const U=aoMix.uniforms;U.tD.value=rs.texture;U.tA.value=gtao.pdRenderTarget.texture;U.tZ.value=gtao.depthTexture;U.uNF.value.set(camera.near,camera.far);pass(aoMix,ra);}src=ra;}
       {let K=0;if(P.ao&&P.rays&&sun.shadow.map){const deg=SUN.el*57.2958;K=clamp(deg/4,0,1)*lerp(1,.16,clamp((deg-14)/26,0,1))*(1-k)*(1-(WX.dim||0)*.8)*P.rayK;}
-        if(K>.01){const hw=w>>1,hh=h>>1;if(!r1||r1.width!==hw||r1.height!==hh){[r1,r2,r3,r4].forEach(t=>t&&t.dispose());r1=mk(hw,hh);r2=mk(hw,hh);r3=mk(Math.max(1,w>>4),Math.max(1,h>>4));r4=mk(r3.width,r3.height);}
+        if(K>.01){const dv=QUALITY.p.rayDiv||2,hw=Math.ceil(w/dv),hh=Math.ceil(h/dv);if(!r1||r1.width!==hw||r1.height!==hh){[r1,r2,r3,r4].forEach(t=>t&&t.dispose());r1=mk(hw,hh);r2=mk(hw,hh);r3=mk(Math.max(1,w>>4),Math.max(1,h>>4));r4=mk(r3.width,r3.height);}
           const U=ray.uniforms;U.tZ.value=gtao.depthTexture;U.tS.value=sun.shadow.map.texture;U.uSMat.value.copy(sun.shadow.matrix);U.uInv.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).invert();
           U.uCam.value.copy(camera.position);U.uSun.value.copy(LIGHT_DIR.value).negate();pass(ray,r1);
-          for(const st of [1,1.6]){blur.uniforms.tD.value=r1.texture;blur.uniforms.uDir.value.set(st/hw,0);pass(blur,r2);blur.uniforms.tD.value=r2.texture;blur.uniforms.uDir.value.set(0,st/hh);pass(blur,r1);}
+          for(const st of dv>2?[1]:[1,1.6]){blur.uniforms.tD.value=r1.texture;blur.uniforms.uDir.value.set(st/hw,0);pass(blur,r2);blur.uniforms.tD.value=r2.texture;blur.uniforms.uDir.value.set(0,st/hh);pass(blur,r1);}
           /* 大范围模糊当作"周围有多亮"，合成时只留比周围亮的部分，不然整个画面一层奶雾 */
           let from=r1;for(const st of [1,2,2.6]){blur.uniforms.tD.value=from.texture;blur.uniforms.uDir.value.set(st/r3.width,0);pass(blur,r4);blur.uniforms.tD.value=r4.texture;blur.uniforms.uDir.value.set(0,st/r3.height);pass(blur,r3);from=r3;}
           comp.uniforms.tR.value=r1.texture;comp.uniforms.tRW.value=r3.texture;comp.uniforms.uRay.value=K;comp.uniforms.uRCol.value.setRGB(1,.84,.58).lerp(_rc.setRGB(1,.6,.32),duskOf(tod));}else comp.uniforms.uRay.value=0;}
@@ -4119,8 +4131,10 @@ const AG=[['run',-3,5],['jump',-3,2.2,.95],['run',-3,2],['jump',-3,-.4,1.05],['r
 function agStart(p,byOwner){const it=yardItem('course');if(!it)return false;p.ag={it,i:0,t:0,own:byOwner,saw:false};p.setState('agility',40);p.sayRaw(pick(['预备——冲!','看我的!','我来啦!']),1);return true;}
 /* ---------- 画质：在设置里手动选（默认高清，不自动降），网页和壁纸共用一份 ----------
    高清：现在的样子；均衡：1.5 倍分辨率、倒影半分辨率隔帧更新、阴影 2048；流畅：1 倍分辨率、不画倒影、阴影 1024 隔帧更新、不做辉光 */
+/* 高分屏像素够密，4 倍抗锯齿就看不出锯齿；普通屏或降了分辨率时才用满档位的倍数 */
+function setMsaa(){const m=QUALITY.p.msaa;POST.samples=Math.min(renderer.getPixelRatio()>=1.5?Math.min(m,4):m,renderer.capabilities.maxSamples||4);}
 function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv];QUALITY.level=lv;QUALITY.p=Q;
-  POST.samples=Math.min(Q.msaa,renderer.capabilities.maxSamples||4);POST.bloom=Q.bloom;POST.bloomPasses=Q.bloomPasses;POST.ao=Q.ao;
+  setMsaa();POST.bloom=Q.bloom;POST.bloomPasses=Q.bloomPasses;POST.ao=Q.ao;
   if(OUT.water){OUT.water.material.uniforms.uRefl.value=Q.refl?1:0;if(Q.refl){const [w,h]=OUT.waterRes;OUT.water.getRenderTarget().setSize(Math.round(w*Q.refl),Math.round(h*Q.refl));}}
   if(sun.shadow.mapSize.x!==Q.shadow){sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
   renderer.shadowMap.autoUpdate=Q.shadowEvery===1;renderer.shadowMap.needsUpdate=true;
@@ -4130,7 +4144,7 @@ function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv]
   if(Q.grass)buildDenseGrass();if(OUT.denseGrass)OUT.denseGrass.visible=!!Q.grass;
   try{localStorage.setItem('pp_quality',lv);}catch(e){}
   if(save){FLAGS.quality=lv;try{saveGame();}catch(e){}}}
-function applyRes(r,save){if(!RES_PRESETS[r])r='full';QUALITY.res=r;renderer.setPixelRatio(Math.min(devicePixelRatio,2)*RES_PRESETS[r].k);onResize();
+function applyRes(r,save){if(!RES_PRESETS[r])r='full';QUALITY.res=r;renderer.setPixelRatio(Math.min(devicePixelRatio,2)*RES_PRESETS[r].k);setMsaa();onResize();
   try{localStorage.setItem('pp_res',r);}catch(e){}
   if(save){FLAGS.res=r;try{saveGame();}catch(e){}}}
 // 极致画质：院子里加一片密的草丛（实例化，跟树一样随风轻摆）
