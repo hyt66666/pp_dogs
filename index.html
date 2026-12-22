@@ -439,7 +439,9 @@ function wxNoise(x,z){const N=WXN.N,u=x/WXN.S*N-.5,v=z/WXN.S*N-.5,i=Math.floor(u
 const WX_RING=`float wxRing(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.17+3.7;vec2 c=floor(p),f=fract(p)-.5;float k=fract(sin(dot(c,vec2(127.1,311.7)))*43758.5453),u=t*1.3+k*7.,a=fract(u),b=fract(sin(dot(c+floor(u),vec2(269.5,183.3)))*43758.5453);
   float d=length(f-(vec2(b,fract(b*57.))-.5)*.5)-a*.3;s+=smoothstep(.05,0.,abs(d))*(1.-a);}return s;}`;
 {const C=THREE.ShaderChunk,U=THREE.ShaderLib.physical.uniforms;for(const k of ['uWx','uWr','uWxT'])U[k]=WXU[k];
-  C.fog_pars_vertex+='\n#ifdef WX_SURF\nvarying vec3 vWxP;\n#endif\n';
+  C.fog_pars_vertex+='\n#ifdef WX_SURF\nvarying vec3 vWxP;\n#endif\n#ifdef WX_TREE\nuniform vec4 uWx;\n#endif\n';
+  /* 树上的雪有厚度：朝上的叶面往外鼓、往上堆，枝梢被压得往下垂一点 */
+  C.begin_vertex+='\n#ifdef WX_TREE\n{float sq=smoothstep(.25,1.,uWx.x)*smoothstep(.25,.9,normal.y);transformed+=(normal*.35+vec3(0.,.65,0.))*sq*WX_TREE;transformed.y-=uWx.x*.035*dot(position.xz,position.xz);}\n#endif\n';
   C.fog_vertex+='\n#ifdef WX_SURF\n{vec4 wq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;\n#endif\nvWxP=(modelMatrix*wq).xyz;}\n#endif\n';
   C.fog_pars_fragment+=`
 #ifdef WX_SURF
@@ -865,7 +867,7 @@ const TREEMAP={W:110,far:420,S:0,rt:null,drt:null,front:null,back:null,quick:nul
     T.S=S;T.rt=T.depthRT(S);T.drt=T.depthRT(2048);const bk=n=>new THREE.WebGLRenderTarget(n,n,{format:THREE.RedFormat,depthBuffer:false});T.front=bk(S);T.back=bk(S);T.quick=bk(1024);T.u.uTM.value=T.rt.depthTexture;T.u.uDM.value=T.drt.depthTexture;T.L.set(0,0,0);T.job=-1;
     if(T.cam)return;
     T.cam=new THREE.OrthographicCamera(-T.W,T.W,T.W,-T.W,1,T.far);T.dcam=T.cam.clone();T.dcam.layers.set(7);T.sc=new THREE.Scene();const m=T.mat=new THREE.MeshBasicMaterial({colorWrite:false});
-    for(const src of OUT.treeSrc){const i=new THREE.InstancedMesh(src.geometry,m,src.count);i.instanceMatrix=src.instanceMatrix;i.count=src.count;i.frustumCulled=false;T.sc.add(i);}
+    for(const src of OUT.treeSrc){const i=new THREE.InstancedMesh(src.userData.lo,m,src.count);i.instanceMatrix=src.instanceMatrix;i.count=src.count;i.frustumCulled=false;T.sc.add(i);}
     T.bm=new THREE.ShaderMaterial({uniforms:{uTM:T.u.uTM,uTMat:T.u.uTMat,uTExt:T.u.uTExt,uN:{value:new THREE.Vector2(16,32)}},depthTest:false,depthWrite:false,toneMapped:false,
       vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:`uniform sampler2D uTM;uniform mat4 uTMat;uniform vec3 uTExt;uniform vec2 uN;varying vec2 vU;\n${TREE_GLSL}\nvoid main(){vec2 p=vU*220.+vec2(-110.,-124.);gl_FragColor=vec4(treeShade(uTM,uTMat,uN,vec3(p.x,${GY.toFixed(3)},p.y))/2.6,0.,0.,1.);}`});
@@ -986,6 +988,42 @@ const WAVE_U={uWT:WAVE.t,uWA:WAVE.amp,tSim:WSIM.tex,uSB:{value:WSIM.box}};
 const BED=[[0,-1.5],[.3,-1.42],[.55,-1.17],[.75,-.86],[.88,-.54],[.95,-.29],[1,-.115],[1.03,-.035],[1.05,-.006],[1.07,-.006]];
 function bedY(k){if(k>=1.05)return 0;for(let i=1;i<BED.length;i++)if(k<=BED[i][0]){const [a,b]=BED[i-1],[c,d]=BED[i],t=(k-a)/(c-a);return b+(d-b)*t;}return 0;}
 
+/* 树的造型。都是单位大小：松树冠 y 0~1、半径 1；圆树冠大致在半径 1 的球里；树干 y 0~1。颜色只存明暗（里面暗、梢头亮），色相由每棵树的实例颜色给。
+   法线是手工给的、整团朝外的，叶片再碎，光照也是柔和的一整团。far=true 是远处林子和投影用的简化版 */
+const TREEGEO=(()=>{const mk=()=>({p:[],n:[],c:[]}),nz=v=>{const l=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/l,v[1]/l,v[2]/l];};
+  const tri=(G,...v)=>{for(const [p,n,c] of v){G.p.push(...p);G.n.push(...nz(n));G.c.push(c,c,c);}};
+  const done=G=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(G.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(G.n,3));g.setAttribute('color',new THREE.Float32BufferAttribute(G.c,3));return mergeVertices(g,1e-5);};
+  const rnd=s=>()=>{s=(s*16807)%2147483647;return (s%100003)/100003;};
+  /* 松树：一层层往下垂的枝裙，边缘是长短不一的枝尖 */
+  const pine=(seed,far)=>{const R=rnd(seed*7919+13),G=mk(),K=far?4:7,N=far?7:11;
+    for(let i=0;i<K;i++){const u=i/(K-1),r=(1-.84*Math.pow(u,.88))*(1+(R()-.5)*.1),y1=(far?.42:.3)+u*(far?.58:.7),y0=Math.max(0,y1-(far?.42:.29)*(1-.42*u)),a0=R()*6.28,ox=(R()-.5)*.05*(1-u),oz=(R()-.5)*.05*(1-u),M=N*2,A=[],B=[],C=[];
+      for(let j=0;j<M;j++){const tip=j%2===0,a=a0+(j+(R()-.5)*.35)/M*6.2832,cx=Math.cos(a),cz=Math.sin(a),k=tip?1-R()*.13:.7+R()*.08,ro=r*k,yo=y0+(tip?-.018-R()*.02:.045)*(1.1-u*.5),rm=r*.5,ym=lerp(y1,y0,.52);
+        A.push([[ox+cx*r*.06,y1,oz+cz*r*.06],[cx*.5,.9,cz*.5],.8+.25*u]);B.push([[ox+cx*rm,ym+(tip?.012:-.012),oz+cz*rm],[cx*.75,.78,cz*.75],.86]);C.push([[ox+cx*ro,yo,oz+cz*ro],[cx*.66,.8,cz*.66],tip?1.22:.94]);}
+      const mid=[[ox,y0+.06,oz],[0,-1,0],.3];
+      for(let j=0;j<M;j++){const q=(j+1)%M;if(far)tri(G,A[j],C[q],C[j]);else{tri(G,A[j],A[q],B[j]);tri(G,A[q],B[q],B[j]);tri(G,B[j],B[q],C[j]);tri(G,B[q],C[q],C[j]);}
+        const dn=v=>[v[0],[v[1][0]*.9,-.15,v[1][2]*.9],.55];tri(G,dn(C[j]),dn(C[q]),mid);}
+      if(far&&i===K-1)for(let j=0;j<M;j+=2)tri(G,A[j],A[(j+4)%M],A[(j+2)%M]);}
+    return done(G);};
+  /* 圆树：七八团叶子挤成一个树冠，外面撒一层叶片，轮廓不再是一个球 */
+  const ball=(seed,far)=>{const R=rnd(seed*104729+7),G=mk(),bl=[[0,-.05,0,.66]],m=far?5:7;for(let i=0;i<m;i++){const a=i/m*6.28+R()*.7,y=-.34+R()*.5,d=.46+R()*.1;bl.push([Math.cos(a)*d,y,Math.sin(a)*d,.36+R()*.13]);}bl.push([(R()-.5)*.3,.42,(R()-.5)*.3,.42+R()*.06]);if(!far)bl.push([(R()-.5)*.7,.3,(R()-.5)*.7,.38]);
+    const nr=(p,d)=>{const q=nz([p[0],p[1]+.12,p[2]]);return [d[0]*.5+q[0]*.5,d[1]*.5+q[1]*.5+.08,d[2]*.5+q[2]*.5];},sh=p=>{const l=Math.hypot(p[0],p[1]*1.1,p[2]);return .56+.5*clamp((l-.42)/.5,0,1)+(p[1]<-.35?-.12:0);};
+    const I=new THREE.IcosahedronGeometry(1,far?0:1),q=I.attributes.position;
+    bl.forEach(([x,y,z,r],bi)=>{const h=v=>{const t=Math.sin(v[0]*12.9+v[1]*78.2+v[2]*37.7+bi*3.1)*43758.5;return t-Math.floor(t);},V=i=>{const d=[Math.round(q.getX(i)*1e4)/1e4,Math.round(q.getY(i)*1e4)/1e4,Math.round(q.getZ(i)*1e4)/1e4],k=r*(far?1.08:.93+.13*h(d)),p=[x+d[0]*k,y+d[1]*k*.92,z+d[2]*k];return [p,nr(p,d),sh(p)];};
+      const f=far&&bi===0?new THREE.IcosahedronGeometry(1,1).attributes.position:null;if(f){for(let i=0;i<f.count;i+=3)tri(G,...[0,1,2].map(o=>{const d=[f.getX(i+o),f.getY(i+o),f.getZ(i+o)],p=[x+d[0]*r,y+d[1]*r,z+d[2]*r];return [p,nr(p,d),sh(p)];}));return;}
+      for(let i=0;i<q.count;i+=3)tri(G,V(i),V(i+1),V(i+2));});
+    if(!far)for(let k=0,t=0;k<250&&t<3000;t++){const [x,y,z,r]=bl[Math.floor(R()*bl.length)],a=R()*6.28,v=R()*1.75-.75,w=Math.sqrt(1-v*v),d=[Math.cos(a)*w,v,Math.sin(a)*w],p=[x+d[0]*r,y+d[1]*r*.92,z+d[2]*r];
+      if(bl.some(b=>Math.hypot(p[0]-b[0],(p[1]-b[1])/.92,p[2]-b[2])<b[3]*.97))continue;k++;
+      const e=nz([d[0]*.55+(R()-.5),d[1]*.55+(R()-.5)-.25,d[2]*.55+(R()-.5)]),o=nz([e[1]*d[2]-e[2]*d[1],e[2]*d[0]-e[0]*d[2],e[0]*d[1]-e[1]*d[0]]),L=.1+R()*.07,H=L*.36,n=nr(p,d),c=sh(p)*(.98+R()*.3),P=(f,g)=>[p[0]+e[0]*f+o[0]*g,p[1]+e[1]*f+o[1]*g,p[2]+e[2]*f+o[2]*g];
+      const T0=[P(-L*.45,0),n,c*.8],T1=[P(L*.2,H),n,c],T2=[P(L,0),n,c*1.12],T3=[P(L*.2,-H),n,c];tri(G,T0,T1,T2);tri(G,T0,T2,T3);}
+    return done(G);};
+  /* 树干：根部外扩、略带弯，圆树多几根伸进树冠的枝 */
+  const trunk=(seed,branch,far)=>{const R=rnd(seed*31337+3),G=mk(),N=far?5:8,ys=far?[0,.12,1]:[0,.05,.14,.4,.7,1],rr=y=>.15+.05*(1-y)+.13*Math.pow(1-Math.min(1,y/.16),2),bx=y=>Math.sin(y*2.6+seed)*.05*y,bz=y=>Math.cos(y*2.1+seed)*.05*y;
+    const tube=(pts,n)=>{for(let i=0;i<pts.length-1;i++)for(let j=0;j<n;j++){const V=(k,m)=>{const [x,y,z,r,c]=pts[k],a=m/n*6.2832,w=1+(k<2&&i<2&&m%2?.0:.0);return [[x+Math.cos(a)*r*w,y,z+Math.sin(a)*r*w],[Math.cos(a),.12,Math.sin(a)],c*(m%n%2?.88:1.06)];};tri(G,V(i,j),V(i+1,j),V(i+1,j+1));tri(G,V(i,j),V(i+1,j+1),V(i,j+1));}};
+    tube(ys.map(y=>[bx(y),y,bz(y),rr(y),.72+.4*Math.min(1,y*1.6)-(y>.8?.35:0)]),N);
+    if(branch&&!far)for(let b=0;b<3;b++){const a=b*2.1+R(),y=.6+b*.1,l=.75+R()*.3;tube([[bx(y),y,bz(y),.07,.85],[bx(y)+Math.cos(a)*l*.5,y+.2,bz(y)+Math.sin(a)*l*.5,.05,.8],[bx(y)+Math.cos(a)*l,y+.45,bz(y)+Math.sin(a)*l,.025,.6]],5);}
+    return done(G);};
+  return {pine,ball,trunk};})();
+
 function buildOutdoor(){
   // ---------- 草地：大圆盘，边缘渐隐到天空 ----------
   const grassTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#a8d48c';g.fillRect(0,0,w,h);
@@ -1025,30 +1063,32 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
   [[-50,-42,22,9],[-18,-62,26,11],[22,-60,20,8],[-66,-8,18,8],[52,-40,18,7],[-60,30,20,7],[60,8,16,6]].map(([x,z,r,h])=>[x*2.6,z*2.6,r*2.8,h*2.8*.85]).forEach(([x,z,r,h])=>{const m=om(HG,hillM,x,HILL_BASE,z);m.scale.set(r,h,r*.8);m.rotation.y=rand(0,3);HILLS.push({x,z,rx:r,rz:r*.8,h,rot:m.rotation.y});});
 
   // ---------- 森林：实例化，一圈松树和圆树 ----------
-  const trunkG=new THREE.CylinderGeometry(.16,.24,1,6);trunkG.translate(0,.5,0);
-  const coneG=new THREE.ConeGeometry(1,1,7);coneG.translate(0,.5,0);
-  const ballG=new THREE.IcosahedronGeometry(1,1);
-  const NT=920,trunks=new THREE.InstancedMesh(trunkG,std(0x8a5a3c,{roughness:1}),NT),cones=new THREE.InstancedMesh(coneG,std(0xffffff,{flatShading:true,roughness:.95}),NT*2),balls=new THREE.InstancedMesh(ballG,std(0xffffff,{flatShading:true,roughness:.95}),NT);
-  const dm=new THREE.Object3D(),col=new THREE.Color();let nt=0,nc=0,nb=0;
-  const tree=(x,z,s,Y=GY)=>{
-    if(Math.random()<.55){// 松树
-      dm.position.set(x,Y,z);dm.rotation.set(0,rand(0,6.28),0);dm.scale.set(s,1.3*s,s);dm.updateMatrix();trunks.setMatrixAt(nt++,dm.matrix);
-      const c=col.setHSL(.38+rand(-.03,.03),.38,.3+rand(0,.1));
-      [[1.0,1.8,2.9],[2.5,1.25,2.3]].forEach(([y,r,h])=>{dm.position.set(x,Y+y*s,z);dm.scale.set(r*s,h*s,r*s);dm.updateMatrix();cones.setMatrixAt(nc,dm.matrix);cones.setColorAt(nc++,c);});
+  const TK={},tkMat={trunk:std(0xffffff,{vertexColors:true,roughness:1}),pine:std(0xffffff,{vertexColors:true,roughness:.95,side:THREE.DoubleSide}),ball:std(0xffffff,{vertexColors:true,roughness:.95,side:THREE.DoubleSide})};
+  /* 每种造型一个实例化网格；近处林子用细的，远处一圈用简化版 */
+  const kind=(k,mat,geo,sh)=>{TK[k]={mat:tkMat[mat],geo,sh:sh||geo,l:[]};};
+  {const pf=TREEGEO.pine(9,true),bf=[TREEGEO.ball(9,true),TREEGEO.ball(5,true)],tf=TREEGEO.trunk(4,false,true);
+    [1,2].forEach(i=>kind('p'+i,'pine',TREEGEO.pine(i),pf));kind('pf','pine',pf);[1,2,3].forEach(i=>kind('b'+i,'ball',TREEGEO.ball(i),bf[i%2]));kind('bf1','ball',bf[0]);kind('bf2','ball',bf[1]);
+    kind('tp','trunk',TREEGEO.trunk(1,false),tf);kind('tb','trunk',TREEGEO.trunk(2,true),tf);kind('tf','trunk',tf);OUT.treeGeo={ball:TK.b2.geo,trunk:TK.tb.geo};OUT.treeStd=tkMat;}
+  const NT=920,dm=new THREE.Object3D(),col=new THREE.Color();let nt=0;
+  const tree=(x,z,s,Y=GY,far=false)=>{nt++;
+    const put=(k,y,sx,sy,c)=>{dm.position.set(x,Y+y,z);dm.scale.set(sx,sy,sx);dm.updateMatrix();TK[k].l.push([dm.matrix.clone(),c.clone()]);},lean=()=>dm.rotation.set(rand(-.03,.03),rand(0,6.28),rand(-.03,.03)),bark=()=>col.setHSL(.07+rand(-.012,.012),.24,.3+rand(-.04,.04));
+    if(Math.random()<.55){// 松树：高矮胖瘦不一
+      lean();const fat=rand(.9,1.12),tall=rand(.92,1.18);put(far?'tf':'tp',0,s*1.05,2.2*s,bark());
+      put(far?'pf':pick(['p1','p2']),.75*s,1.72*s*fat,4.15*s*tall,col.setHSL(.385+rand(-.035,.03),.36+rand(-.05,.06),.29+rand(0,.08)));
     }else{// 圆树
-      dm.position.set(x,Y,z);dm.rotation.set(0,rand(0,6.28),0);dm.scale.set(1.2*s,2.1*s,1.2*s);dm.updateMatrix();trunks.setMatrixAt(nt++,dm.matrix);
-      dm.position.set(x,Y+2.9*s,z);dm.scale.set(1.6*s,1.4*s,1.6*s);dm.updateMatrix();balls.setMatrixAt(nb,dm.matrix);balls.setColorAt(nb++,col.setHSL(.27+rand(-.04,.04),.42,.4+rand(-.06,.06)));
+      lean();const w=rand(.94,1.14);put(far?'tf':'tb',0,1.15*s,2.2*s,bark());
+      put(far?pick(['bf1','bf2']):pick(['b1','b2','b3']),3.1*s,1.62*s*w,1.85*s/Math.sqrt(w),col.setHSL(.28+rand(-.045,.045),.44+rand(-.04,.06),.33+rand(-.05,.06)));
     }};
   // 镜头在右前方（CAM_DIR），朝镜头那一侧不种树，免得大树挡在画面最前面
   const toCam=(x,z)=>(x*CAM_DIR.x+z*CAM_DIR.z)/Math.hypot(CAM_DIR.x,CAM_DIR.z);
-  for(let i=0,k=0;i<2000&&k<NT-30;i++){const a=rand(0,Math.PI*2),r=74+Math.pow(Math.random(),.8)*60,x=Math.sin(a)*r,z=Math.cos(a)*r;if(toCam(x,z)>4||onTrail(x,z))continue;const s=rand(.9,1.5)*2.6*(r/100)**.35;tree(x,z,s,hillY(x,z)-.25);addTree({x,z,r:.32*s+.4});k++;}
+  for(let i=0,k=0;i<2000&&k<NT-30;i++){const a=rand(0,Math.PI*2),r=74+Math.pow(Math.random(),.8)*60,x=Math.sin(a)*r,z=Math.cos(a)*r;if(toCam(x,z)>4||onTrail(x,z))continue;const s=rand(.9,1.5)*2.6*(r/100)**.35;tree(x,z,s,hillY(x,z)-.25,true);addTree({x,z,r:.32*s+.4});k++;}
   // 屋后的林地：树之间留出 8 个单位以上的空隙，恐龙在树丛里穿行
   for(let i=0,k=0;i<4000&&k<150;i++){
     const a=rand(0,Math.PI*2),r=rand(18,76),x=Math.sin(a)*r,z=Math.cos(a)*r;
     if(x>-15&&x<28&&z>-12&&z<13)continue;if(toCam(x,z)>-4)continue;if(treeHit(x,z,6.5))continue;if(nt>=NT)break;
     const s=rand(1.8,3.1);tree(x,z,s);addTree({x,z,r:.32*s+.4});k++;}
-  trunks.count=nt;cones.count=nc;balls.count=nb;OUT.treeMats=[cones.material,balls.material];OUT.trunkMat=trunks.material;
-  [trunks,cones,balls].forEach(m=>{m.castShadow=false;m.receiveShadow=false;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;scene.add(m);});
+  OUT.treeMats=[tkMat.pine,tkMat.ball];OUT.trunkMat=tkMat.trunk;
+  const treeIM=Object.values(TK).filter(k=>k.l.length).map(k=>{const m=new THREE.InstancedMesh(k.geo,k.mat,k.l.length);k.l.forEach(([M,c],i)=>{m.setMatrixAt(i,M);m.setColorAt(i,c);});m.userData.lo=k.sh;/* 投影、树影烘焙用的简化版 */m.frustumCulled=false;scene.add(m);return m;});
   // 树影：和恐龙一样的平面投影（远处的树也有影子，跟着太阳转、太阳低时拉长）；模板缓冲保证重叠处不叠黑
   const tsm=new THREE.MeshBasicMaterial({color:0x2a3a1c,transparent:true,opacity:.26,depthWrite:false,stencilWrite:true,stencilRef:0,stencilFunc:THREE.EqualStencilFunc,stencilZPass:THREE.IncrementStencilOp});
   tsm.onBeforeCompile=sh=>{sh.uniforms.uL=LIGHT_DIR;sh.uniforms.uY=WXU.yTree;
@@ -1056,7 +1096,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
     sh.vertexShader='uniform vec3 uL;uniform float uY;varying float vH;\n'+sh.vertexShader.replace('#include <project_vertex>',
       'vec4 lp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n lp=instanceMatrix*lp;\n#endif\nvec4 wp=modelMatrix*lp;vH=wp.y-uY;wp.xyz-=uL*((wp.y-uY)/uL.y);wp.y=uY;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;');};
   tsm.customProgramCacheKey=()=>'treeShadow';OUT.treeShadowMat=tsm;
-  for(const src of [trunks,cones,balls]){const sh=new THREE.InstancedMesh(src.geometry,tsm,src.count);sh.instanceMatrix=src.instanceMatrix;sh.count=src.count;sh.frustumCulled=false;sh.renderOrder=1;scene.add(sh);(OUT.treeShadows||(OUT.treeShadows=[])).push(sh);(OUT.treeSrc||(OUT.treeSrc=[])).push(src);}
+  for(const src of treeIM){const sh=new THREE.InstancedMesh(src.userData.lo,tsm,src.count);sh.instanceMatrix=src.instanceMatrix;sh.count=src.count;sh.frustumCulled=false;sh.renderOrder=1;scene.add(sh);(OUT.treeShadows||(OUT.treeShadows=[])).push(sh);(OUT.treeSrc||(OUT.treeSrc=[])).push(src);}
   {const g=new THREE.PlaneGeometry(2,2);g.rotateX(-Math.PI/2);const tex=canvasTex(128,128,c=>{const gr=c.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.2,'rgba(255,255,255,1)');gr.addColorStop(.3,'rgba(255,255,255,.62)');gr.addColorStop(.52,'rgba(255,255,255,.24)');gr.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=gr;c.fillRect(0,0,128,128);});
     const T=TREES.filter(t=>Math.abs(hillY(t.x,t.z)-GY)<.1),m=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial({map:tex,color:0x1d2b12,transparent:true,opacity:.6,depthWrite:false}),T.length);
     T.forEach((t,i)=>{const s=(t.r-.4)/.32;dm.position.set(t.x,GY+.02,t.z);dm.rotation.set(0,0,0);dm.scale.set(s*1.3,1,s*1.3);dm.updateMatrix();m.setMatrixAt(i,dm.matrix);});m.frustumCulled=false;m.renderOrder=1;scene.add(m);OUT.treeFoot=m;OUT.foot=[];}
@@ -1257,9 +1297,8 @@ const DECOR_KINDS={
   bush:{name:'灌木',icon:'bush',obs:[[0,0,.6]],build(g,R){const M=[std(0x6fb46b,{roughness:1}),std(0x5aa25e,{roughness:1}),std(0x82c27a,{roughness:1})];
     for(let i=0;i<4;i++){const b=DM(new THREE.IcosahedronGeometry(.55,1),M[Math.floor(R()*3)],(R()-.5)*.9,.4+R()*.2,(R()-.5)*.6,g);b.scale.setScalar(.7+R()*.4);}
     if(R()<.7)for(let i=0;i<5;i++)DM(new THREE.SphereGeometry(.09,8,6),std(FLOWER_C[Math.floor(R()*4)]),(R()-.5)*1.2,.6+R()*.4,(R()-.5)*.8,g);}},
-  tree:{name:'小树',icon:'tree',obs:[[0,0,.45]],build(g,R){DM(new THREE.CylinderGeometry(.16,.24,1.6,7),std(0x8a5a3c,{roughness:1}),0,.8,0,g);
-    const c=std(new THREE.Color().setHSL(.27+(R()-.5)*.08,.42,.42+(R()-.5)*.1).getHex(),{flatShading:true,roughness:.95});
-    const a=DM(new THREE.IcosahedronGeometry(1,1),c,0,2.3,0,g);a.scale.set(1.15,1,1.15);const b=DM(new THREE.IcosahedronGeometry(.7,1),c,.45,2.9,.2,g);b.rotation.y=R()*3;}},
+  tree:{name:'小树',icon:'tree',obs:[[0,0,.45]],build(g,R){const V={vertexColors:true,roughness:.95};DM(OUT.treeGeo.trunk,std(0x6b5443,V),0,0,0,g).scale.set(.95,1.75,.95);
+    const a=DM(OUT.treeGeo.ball,std(new THREE.Color().setHSL(.265+(R()-.5)*.08,.44,.36+(R()-.5)*.08).getHex(),{...V,side:THREE.DoubleSide}),0,2.45,0,g);a.scale.set(1.35,1.2,1.35);a.rotation.y=R()*6.28;}},
   fence:{name:'木栅栏',icon:'fence',obs:[[-.8,0,.3],[0,0,.3],[.8,0,.3]],build(g){const w=std(0xf3e6d3,{roughness:.8});
     for(let i=0;i<5;i++){const x=-1+i*.5;DM(RBox(.12,.8,.08,.02),w,x,.4,0,g);const tip=DM(new THREE.ConeGeometry(.085,.14,4),w,x,.87,0,g);tip.rotation.y=Math.PI/4;}
     [.25,.6].forEach(y=>DM(RBox(2.2,.08,.05,.02),w,0,y,-.06,g));}},
@@ -1415,6 +1454,7 @@ function mergeStatic(list,skip,parent=scene){const groups=new Map(),moving=new S
 OUT.mergeInfo=mergeStatic(OUT.meshes||[],OUT.floaties.map(f=>f.m));
 {const cm=[];for(const t of CAFE_TOP)t.traverse(o=>{if(o.isMesh)cm.push(o);});OUT.mergeCafe=mergeStatic(cm,[pompom,clockH,clockM]);}
 for(const o of [OUT.shore]){o.material.defines.WX_SURF='';}
+OUT.treeMats[0].defines.WX_TREE='.035';OUT.treeMats[1].defines.WX_TREE='.1';
 wxSurf(scene,o=>OUT.floaties.some(f=>f.m===o)||(o.isMesh&&!o.isInstancedMesh&&(()=>{o.updateWorldMatrix(true,false);if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();const c=o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);return Math.abs(c.x)<11&&Math.abs(c.z)<8;})()));
 /* ---------- 院子：宠物能出门的区域（屋前 + 屋右，绕开湖和障碍物；屋后是恐龙的地盘，不去） ---------- */
 const YARD={x0:-11,x1:44,z0:-15.5,z1:25},HOUSE={x0:-11.35,x1:11.35,z0:-8.35,z1:8.35};
@@ -1661,12 +1701,13 @@ const LIFE={};
   // 树随风轻轻摇：实例化树冠的顶点着色器里按高度加一点摆动，下雨时风大一些
   LIFE.wind={value:1};LIFE.time={value:0};
   /* 树身上的光：别的树挡住太阳的地方变暗（查 TREEMAP 的深度图，隔 1.3 个单位以上才算，免得自己挡自己出花纹）；树冠底部天光少、顶部天光多 */
-  const treeLight=(sh,crown)=>{Object.assign(sh.uniforms,{uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat,uTOn:TREEMAP.u.uTOn,uTOp:TREEMAP.u.uTOp,uTExt:TREEMAP.u.uTExt,uTL:LIGHT_DIR});
+  const treeLight=(sh,crown)=>{sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);/* 叶片两面都按树冠朝外的方向受光 */');
+    Object.assign(sh.uniforms,{uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat,uTOn:TREEMAP.u.uTOn,uTOp:TREEMAP.u.uTOp,uTExt:TREEMAP.u.uTExt,uTL:LIGHT_DIR});
     sh.vertexShader='varying vec3 vTW;varying float vTH;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvTH=position.y;{vec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nvTW=(modelMatrix*q).xyz;}');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec3 vTW;varying float vTH;uniform sampler2D uTM;uniform mat4 uTMat;uniform float uTOn,uTOp;uniform vec3 uTExt,uTL;`).replace('#include <opaque_fragment>',`#include <opaque_fragment>
 if(uTOn>.5){${crown?'gl_FragColor.rgb*=mix(.74,1.1,smoothstep('+crown[0]+','+crown[1]+',vTH));':''}
-  vec3 nw=normalize(cross(dFdx(vTW),dFdy(vTW)));float f=smoothstep(0.,.35,dot(nw,-uTL));
+  vec3 nw=inverseTransformDirection(normal,viewMatrix);float f=smoothstep(0.,.35,dot(nw,-uTL));
   if(f>.01&&uTOp>.01){vec3 c=(uTMat*vec4(vTW,1.)).xyz;if(c.x>.01&&c.x<.99&&c.y>.01&&c.y<.99){float ph=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853,s=0.;
     for(int i=0;i<10;i++){float r=sqrt((float(i)+.5)/10.)*.55,t=float(i)*2.39996323+ph;s+=step(texture2D(uTM,c.xy+vec2(cos(t),sin(t))*r/uTExt.xy).x,c.z-1.3/uTExt.z);}
     gl_FragColor.rgb*=1.-s/10.*f*min(.42,uTOp*1.65);}}}`);};
@@ -1676,7 +1717,7 @@ if(uTOn>.5){${crown?'gl_FragColor.rgb*=mix(.74,1.1,smoothstep('+crown[0]+','+cro
     sh.vertexShader='uniform float uTime;uniform float uWind;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 #ifdef USE_INSTANCING
   vec3 ip=vec3(instanceMatrix[3][0],instanceMatrix[3][1],instanceMatrix[3][2]);float hh=clamp(position.y+.6,0.,1.6);
-  float sw=(sin(uTime*1.1+ip.x*.13+ip.z*.09)*.05+sin(uTime*2.3+ip.x*.31)*.018)*uWind;transformed.x+=sw*hh;transformed.z+=sw*.55*hh;
+  float sw=(sin(uTime*1.1+ip.x*.13+ip.z*.09)*.05+sin(uTime*2.3+ip.x*.31)*.018)*uWind;transformed.x+=sw*hh;transformed.z+=sw*.55*hh;/* 只按位置抖，不能用法线：枝裙上下两面法线不同，会裂缝 */transformed+=vec3(position.x,.4,position.z)*sin(uTime*2.6+position.x*9.+position.z*7.+ip.x)*.006*uWind;
 #endif`);treeLight(sh,m.userData.crown);};m.customProgramCacheKey=()=>'treeSway'+m.userData.crown;m.needsUpdate=true;}
   // 萤火虫：湖边、院子、林子边上，夜里一闪一闪
   const N=80,pos=new Float32Array(N*3),col=new Float32Array(N*4);LIFE.ff=[];
