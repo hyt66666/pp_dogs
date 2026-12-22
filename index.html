@@ -66,6 +66,9 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 /* 毛玻璃面板：半透明白 + 模糊提饱和 + 颗粒 + 左上高光 + 多层内外阴影（参考本地自测工作台） */
 .glass{background:var(--lg-sheen),var(--lg-grain),rgba(255,248,240,.42);backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);-webkit-backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);
   border:none;border-radius:22px;box-shadow:var(--lg-inner),var(--lg-depth);color:var(--g-txt);font-family:-apple-system,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif}
+/* 流畅档：面板不做实时模糊（画面每帧在变，浏览器每帧都得重新糊一遍，集显很吃力），换成不透一点的底色 */
+body.lowq .glass,body.lowq .panel,body.lowq #hint{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--lg-sheen),rgba(252,244,235,.93)}
+body.lowq .toast{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(91,63,51,.88)}
 .ico{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #toolbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:7px}
 .tool{width:58px;height:56px;border:none;border-radius:14px;background:transparent;font:inherit;color:var(--g-mut);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:background .18s,color .18s,box-shadow .18s,transform .18s;position:relative}
@@ -320,7 +323,7 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 <div id="labels"></div>
 
 <div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span><button id="setBtn" type="button" title="设置" aria-label="设置"><span class="ic" data-i="gear"></span></button></div>
-<div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">分辨率</span><div class="seg" id="segRes"><button data-r="full" type="button">100%</button><button data-r="r75" type="button">75%</button><button data-r="r50" type="button">50%</button></div></div><p class="desc" id="rDesc"></p><div class="row"><span class="lb">画质</span><div class="seg" id="segQ"><button data-q="low" type="button">流畅</button><button data-q="mid" type="button">均衡</button><button data-q="high" type="button">高清</button><button data-q="ultra" type="button">极致</button></div></div><p class="desc" id="qDesc"></p><div class="row" id="rayRow"><span class="lb">光柱</span><input id="rayK" type="range" min="0" max="1.5" step=".05" aria-label="光柱强度"><b id="rayKv"></b></div><p class="fps">当前帧率 <b id="fpsNow">--</b> fps · 渲染 <b id="resNow">--</b></p><p class="note">卡顿时先降分辨率，再降画质。设置会同步到桌面壁纸。</p></div>
+<div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">分辨率</span><div class="seg" id="segRes"><button data-r="full" type="button">100%</button><button data-r="r75" type="button">75%</button><button data-r="r50" type="button">50%</button></div></div><p class="desc" id="rDesc"></p><div class="row"><span class="lb">画质</span><div class="seg" id="segQ"><button data-q="low" type="button">流畅</button><button data-q="mid" type="button">均衡</button><button data-q="high" type="button">高清</button><button data-q="ultra" type="button">极致</button></div></div><p class="desc" id="qDesc"></p><div class="row" id="rayRow"><span class="lb">光柱</span><input id="rayK" type="range" min="0" max="1.5" step=".05" aria-label="光柱强度"><b id="rayKv"></b></div><p class="fps">当前帧率 <b id="fpsNow">--</b> fps · 渲染 <b id="resNow">--</b></p><p class="fps" id="gpuInfo"></p><p class="note">低配电脑卡顿时先切到流畅，还卡再降分辨率。设置会同步到桌面壁纸。</p></div>
 <div id="topbar"><div id="timebar" class="glass" title="拖动调整一天里的时间"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span></button></div><button id="wxBtn" class="glass" type="button" title="天气设置 (W 切换)" aria-label="天气设置" aria-expanded="false"><span class="ic" id="wxIc" data-i="sun"></span><span id="wxLb">晴</span></button>
   <div id="wxPanel" class="glass"><h4>天气</h4><button id="wxAuto" type="button"><span class="ic" data-i="clock"></span><span>跟随实时</span><small id="wxReal"></small></button><div class="wxKinds"><button data-wx="clear" type="button"><span class="ic" data-i="sun"></span>晴天</button><button data-wx="cloudy" type="button"><span class="ic" data-i="cloud"></span>多云</button><button data-wx="rain" type="button"><span class="ic" data-i="rain"></span>下雨</button><button data-wx="snow" type="button"><span class="ic" data-i="snow"></span>下雪</button></div><label class="wxAmt" id="wxAmt"><span id="wxAmtLb">雨势</span><input id="wxK" type="range" min="0" max="1" step="0.01" value="0.6"><b id="wxKv">中</b></label><p class="note">选了就一直保持，桌面壁纸也会跟着变。</p></div></div>
 
@@ -418,7 +421,10 @@ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
    做法是替换 three 的 PCF 分支；流畅用 PCFSoft，不受影响。SUN_EXT 要跟 sun.shadow.camera 的范围一致 */
 /* 点光源照不到（太远）或没亮（白天）时跳过整套光照计算：结果本来就是 0。屋里 6 盏灯，不跳的话全屏每个像素白算 6 遍 */
 {let c=THREE.ShaderChunk.lights_fragment_begin;const i=c.indexOf('getPointLightInfo('),k='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );',j=c.indexOf(k,i),e=c.indexOf('NUM_SPOT_LIGHTS',i);
-  if(i>0&&j>i&&j<e)THREE.ShaderChunk.lights_fragment_begin=c.slice(0,j)+'if ( directLight.visible ) '+c.slice(j);else console.warn('点光源跳过：three 的光照代码结构变了，没替换成功');}
+  if(i>0&&j>i&&j<e){const call='getPointLightInfo( pointLight, geometryPosition, directLight );';let q=c.slice(0,j)+'if ( directLight.visible ) '+c.slice(j);
+    /* 灯灭着（颜色是 0）时连距离都不算 */
+    if(q.includes(call))q=q.replace(call,'directLight.visible = false; if ( pointLight.color.r + pointLight.color.g + pointLight.color.b > 0.0 ) '+call);
+    else console.warn('点光源跳过：three 的光照代码结构变了，灭灯提前跳过没生效');THREE.ShaderChunk.lights_fragment_begin=q;}else console.warn('点光源跳过：three 的光照代码结构变了，没替换成功');}
 const SOFT_GLSL=`
   float ppIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
   vec2 ppVogel(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
@@ -834,8 +840,24 @@ const SUNMASK={u:{uSM:{value:null}},a:null,b:null,
 const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:5120,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,aoK:.5,rayDiv:4,grass:true,soft:34,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
   high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:5120,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:22,tree:[12,20],treeMap:4096,treeEvery:2},
   mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2560,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:15,tree:[8,14],treeMap:2048,treeEvery:3},
-  low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false}};
+  low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false,lod:true}};
 const RES_PRESETS={full:{name:'100%',k:1},r75:{name:'75%',k:.75},r50:{name:'50%',k:.5}};
+/* 流畅档专用：骨骼网格换成精简过的索引（顶点数据共用，切回别的档位原样还原），长毛只留 3 层。
+   低配电脑卡在顶点和绘制次数上，不在像素上，所以光降分辨率没用 */
+const LOD={on:false,lib:null,low:new WeakMap(),timer:0};
+function lodSkins(){const l=[];scene.traverse(o=>{if(o.isSkinnedMesh&&o.geometry.index)l.push(o.geometry);});return l;}
+function lodSimplify(g){const ix=g.index,P=g.attributes.position,n=P.count,ps=new Float32Array(n*3);for(let i=0;i<n;i++){ps[i*3]=P.getX(i);ps[i*3+1]=P.getY(i);ps[i*3+2]=P.getZ(i);}
+  const t=Math.floor(Math.min(ix.count*.3,7500*3)/3)*3,[q]=LOD.lib.simplify(new Uint32Array(ix.array),ps,3,t,.03);
+  return q.length&&q.length<ix.count?new THREE.BufferAttribute(n>65535?q:new Uint16Array(q),1):ix;}
+function lodApply(){clearTimeout(LOD.timer);const on=LOD.on=!!QUALITY.p.lod;
+  scene.traverse(o=>{if(o.userData.shell!=null)o.visible=!on||o.userData.shell%3===2;});
+  /* 锦鲤、青蛙、蜻蜓、松鼠、鸭子的影子只有几个像素，流畅档不画 */
+  for(const l of [LIFE.koi,WILD.frogs,WILD.dfs,WILD.sqs,OUT.floaties])for(const it of l||[])(it.g||it.m).traverse(o=>{if(!o.isMesh)return;if(on){if(o.castShadow){o.userData.cs=1;o.castShadow=false;}}else if(o.userData.cs){o.castShadow=true;delete o.userData.cs;}});
+  if(!on){for(const g of lodSkins())if(g.userData.fullIndex){g.setIndex(g.userData.fullIndex);delete g.userData.fullIndex;}return;}
+  if(!LOD.lib){if(!LOD.wait)LOD.wait=import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js').then(async m=>{await m.MeshoptSimplifier.ready;LOD.lib=m.MeshoptSimplifier;if(LOD.on)lodApply();}).catch(e=>{LOD.wait=null;console.warn('网格精简库没加载到，流畅档先用原网格',e);});return;}
+  /* 一次只算一个，免得切档时卡一下；算过的直接复用 */
+  const step=()=>{if(!LOD.on)return;for(const g of lodSkins()){if(g.userData.fullIndex||g.index.count<9000)continue;const f=g.index;let q=LOD.low.get(f),fresh=!q;if(!q)LOD.low.set(f,q=lodSimplify(g));g.userData.fullIndex=f;g.setIndex(q);if(fresh){LOD.timer=setTimeout(step,30);return;}}};
+  step();}
 const QUALITY={level:'high',res:'full',p:Q_PRESETS.high,frame:0,fps:60,lastT:performance.now(),aoPass:false};
 const OUT={water:null,pond:null,floaties:[],dinos:[],obst:[],ripples:[],pads:[],reedTips:[]};
 function om(geo,mat,x=0,y=0,z=0,parent=scene,cast=false){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);(OUT.meshes||(OUT.meshes=[])).push(m);return m;}
@@ -1277,17 +1299,23 @@ for(const m of OUT.meshes||[]){const g=m.geometry.type;if(['ShapeGeometry','Circ
   const wp=m.getWorldPosition(V3());if(Math.hypot(wp.x-13,wp.z-2)<42&&wp.y<8)m.castShadow=true;}
 // 合并院子里不会动的小物件（石头、灌木、花、芦苇、荷叶、踏脚石、栈桥…）：同一种材质合成一次绘制，画面不变，绘制次数少很多
 const MAT_IDENT=new Set([...bulbMats,lampBulbMat]),MAT_SHARED=new Map();
-function matKey(m){if(MAT_IDENT.has(m))return m.uuid;const h=c=>c&&c.getHexString?c.getHexString():'-';
-  return [m.type,h(m.color),m.roughness,m.metalness,h(m.emissive),m.emissiveIntensity,m.map?.uuid,m.normalMap?.uuid,m.alphaMap?.uuid,m.flatShading,m.side,m.vertexColors,m.opacity].join('|');}
+/* bake=true：颜色不算进分组，改写到顶点色里，这样只有颜色不同的材质也能合成一次绘制，画面完全一样 */
+const canBake=m=>!MAT_IDENT.has(m)&&!m.vertexColors&&!!m.color,MAT_BAKED=new Map();
+function matKey(m,bake){if(MAT_IDENT.has(m))return m.uuid;const h=c=>c&&c.getHexString?c.getHexString():'-';
+  return [m.type,bake?'*':h(m.color),m.roughness,m.metalness,h(m.emissive),m.emissiveIntensity,m.map?.uuid,m.normalMap?.uuid,m.alphaMap?.uuid,m.flatShading,m.side,m.vertexColors,m.opacity].join('|');}
 function mergeStatic(list,skip,parent=scene){const groups=new Map(),moving=new Set(skip);let n0=0;
   for(const m of list){if(!m.parent||m.isInstancedMesh||m.material.transparent||m.material.onBeforeCompile!==THREE.Material.prototype.onBeforeCompile)continue;
     let p=m,dyn=false;while(p){if(moving.has(p)){dyn=true;break;}p=p.parent;}if(dyn)continue;
-    const mk=matKey(m.material);if(!MAT_SHARED.has(mk))MAT_SHARED.set(mk,m.material);const k=mk+'|'+m.castShadow+'|'+m.receiveShadow+'|'+m.renderOrder;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
+    const mk=matKey(m.material,canBake(m.material));const k=mk+'|'+m.castShadow+'|'+m.receiveShadow+'|'+m.renderOrder;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
   let made=0;for(const ms of groups.values()){if(ms.length<2)continue;
-    const geos=ms.map(m=>{m.updateWorldMatrix(true,false);let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);
-      if(!g.attributes.normal)g.computeVertexNormals();if(!g.attributes.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));g.applyMatrix4(m.matrixWorld);return g;});
+    const m0=ms[0].material,bake=canBake(m0)&&ms.some(m=>!m.material.color.equals(m0.color));
+    /* 保留索引：共用的顶点只算一次，顶点着色的活少一大半 */
+    const geos=ms.map(m=>{m.updateWorldMatrix(true,false);let g=m.geometry.clone();if(!g.index){const n=g.attributes.position.count,ix=new Uint32Array(n);for(let i=0;i<n;i++)ix[i]=i;g.setIndex(new THREE.BufferAttribute(ix,1));}for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);
+      if(!g.attributes.normal)g.computeVertexNormals();if(!g.attributes.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));g.applyMatrix4(m.matrixWorld);
+      if(bake){const n=g.attributes.position.count,a=new Float32Array(n*3),c=m.material.color;for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b;}g.setAttribute('color',new THREE.BufferAttribute(a,3));}return g;});
     const merged=mergeGeometries(geos,false);if(!merged)continue;geos.forEach(g=>g.dispose());
-    const mm=new THREE.Mesh(merged,MAT_SHARED.get(matKey(ms[0].material)));mm.castShadow=ms[0].castShadow;mm.receiveShadow=ms[0].receiveShadow;mm.renderOrder=ms[0].renderOrder;parent.add(mm);
+    let mt;if(bake){const k=matKey(m0,true);mt=MAT_BAKED.get(k);if(!mt){mt=m0.clone();mt.color.setRGB(1,1,1);mt.vertexColors=true;MAT_BAKED.set(k,mt);}}else{const k=matKey(m0);mt=MAT_SHARED.get(k);if(!mt)MAT_SHARED.set(k,mt=m0);}
+    const mm=new THREE.Mesh(merged,mt);mm.castShadow=ms[0].castShadow;mm.receiveShadow=ms[0].receiveShadow;mm.renderOrder=ms[0].renderOrder;parent.add(mm);
     for(const m of ms){m.parent.remove(m);n0++;}made++;}
   return [n0,made];}
 /* 荷叶和荷花合成几块，跟着水面起伏 */
@@ -2452,7 +2480,7 @@ class Pet{
     this.likes=shuffle(LIKES[this.sp.voice]).slice(0,3);this.hates=shuffle(HATES[this.sp.voice]).slice(0,2);this.bio=BIO[trait];
     this.affection=rand(20,50);this.pats=0;this.treats=0;this.hidden=false;
     this.root=new THREE.Group();this.root.userData.pet=this;this.root.scale.setScalar(this.size);
-    this.build();scene.add(this.root);
+    this.build();scene.add(this.root);if(QUALITY.p.lod)lodApply();
     this.pos=this.root.position;if(pos)this.pos.copy(pos);
     this.heading=rand(-Math.PI,Math.PI);
     this.needs={hunger:rand(50,85),energy:rand(55,95),joy:rand(55,85)};
@@ -2583,9 +2611,9 @@ class Pet{
     const skinMat=new THREE.MeshPhysicalMaterial({color:0xdadada,vertexColors:true,roughness:.92,sheen:.6,sheenRoughness:.55,sheenColor:new THREE.Color(0x8a8a8a)});this.furMats.push(skinMat);
     const bodyM=new THREE.SkinnedMesh(geo,skinMat);bodyM.castShadow=bodyM.receiveShadow=true;bodyM.frustumCulled=false;bodyM.raycast=()=>{};this.root.add(bodyM);bodyM.bind(skel);
     const shellA=makeShellMats(furLen),shellB=makeShellMats(furLen);this.furMats.push(...shellA,...shellB);
-    for(const m of shellA){const sh=new THREE.SkinnedMesh(geo,m);sh.frustumCulled=false;sh.receiveShadow=true;sh.raycast=()=>{};this.root.add(sh);sh.bind(skel,bodyM.bindMatrix);}
+    for(const m of shellA){const sh=new THREE.SkinnedMesh(geo,m);sh.userData.shell=shellA.indexOf(m);sh.frustumCulled=false;sh.receiveShadow=true;sh.raycast=()=>{};this.root.add(sh);sh.bind(skel,bodyM.bindMatrix);}
     const partMat=new THREE.MeshPhysicalMaterial({color:0xdadada,vertexColors:true,roughness:.92,sheen:.6,sheenRoughness:.55,sheenColor:new THREE.Color(0x8a8a8a)});this.furMats.push(partMat);
-    const part=(g,parent,x,y,z)=>{const m=M(g,partMat,x,y,z,parent);for(const sm of shellB){const sh=new THREE.Mesh(g,sm);sh.receiveShadow=true;sh.raycast=()=>{};m.add(sh);}return m;};
+    const part=(g,parent,x,y,z)=>{const m=M(g,partMat,x,y,z,parent);for(const sm of shellB){const sh=new THREE.Mesh(g,sm);sh.userData.shell=shellB.indexOf(sm);sh.receiveShadow=true;sh.raycast=()=>{};m.add(sh);}return m;};
     // ---------- 五官 ----------
     const linerM=std(0x1c1514,{roughness:.5}),shineM=new THREE.MeshBasicMaterial({color:0xffffff});
     const irisM=new THREE.MeshPhysicalMaterial({color:v.eye||(isCat?0xd9a93a:isDog?0x4a2c18:0x241a18),roughness:.25,clearcoat:1,clearcoatRoughness:.03});
@@ -2667,7 +2695,7 @@ class Pet{
     const body=new THREE.SkinnedMesh(geo,mat);body.castShadow=body.receiveShadow=true;body.frustumCulled=false;body.raycast=()=>{};this.root.add(body);body.bind(skel);
     if(v.fluffy){const F=texFur(G),sg=new THREE.BufferGeometry();sg.setIndex(G.geo.index);for(const n of ['position','normal','skinIndex','skinWeight'])sg.setAttribute(n,G.geo.attributes[n]);
       sg.setAttribute('color',F.color);sg.setAttribute('fur',F.fur);sg.boundingSphere=G.geo.boundingSphere;const shells=makeShellMats(v.furLen||.07);this.furMats.push(...shells);
-      for(const m of shells){const sh=new THREE.SkinnedMesh(sg,m);sh.frustumCulled=false;sh.receiveShadow=true;sh.raycast=()=>{};this.root.add(sh);sh.bind(skel,body.bindMatrix);}}
+      for(const m of shells){const sh=new THREE.SkinnedMesh(sg,m);sh.userData.shell=shells.indexOf(m);sh.frustumCulled=false;sh.receiveShadow=true;sh.raycast=()=>{};this.root.add(sh);sh.bind(skel,body.bindMatrix);}}
     // 点击判定用的隐形代理体
     const hc=J.headC,hr=S.headR*1.3;
     for(const [par,sx,sy,sz,p] of [[torso,S.W*.62,S.H*.62,S.L*.6,[0,0,0]],[torso,S.W*.5,this.hip*.5,S.L*.45,[0,-this.hip*.5,0]],[head,hr,hr,hr,[hc[0]-J.head[0],hc[1]-J.head[1],hc[2]-J.head[2]]]]){
@@ -3197,7 +3225,7 @@ class Pet{
     }
     if(this.hopV!==0||this.hopY>0){this.hopY+=this.hopV*dt;this.hopV-=16*dt;if(this.hopY<=0){this.hopY=0;if(this.hopV<-1)this.squash=Math.max(this.squash,.45);this.hopV=0;}}
     this.animate(dt,t);
-    if(this.bubbleT>0){this.bubbleT-=dt;if(this.bubbleT<=0)this.bubble.classList.remove('show');}
+    if(this.bubbleT>-1){const b=this.bubbleT;this.bubbleT-=dt;if(b>0&&this.bubbleT<=0)this.bubble.classList.remove('show');}
   }
 
   /* ---------- 姿态动画 ---------- */
@@ -3791,7 +3819,7 @@ document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();ACTIONS[b.dataset.act]();}));
 // 设置面板
 const Q_DESC={ultra:'在高清基础上加软阴影（离得越远越虚）、清晨傍晚的光柱、墙角和物体脚下的柔和暗部、更细的抗锯齿、更清楚的倒影和随风摆的草丛。很吃显卡。',
-  high:'完整效果：水面倒影、夜里的光晕、清晰阴影。',mid:'倒影隔帧更新，阴影稍软，抗锯齿降一档，基本看不出区别。',low:'不画水面倒影和光晕，阴影降低，最省性能。'};
+  high:'完整效果：水面倒影、夜里的光晕、清晰阴影。',mid:'倒影隔帧更新，阴影稍软，抗锯齿降一档，基本看不出区别。',low:'不画水面倒影、辉光和抗锯齿，阴影简单，动物和恐龙的模型也精简过，面板不做毛玻璃。给集成显卡或老电脑用。'};
 const R_DESC={full:'按屏幕原生清晰度渲染，最清楚。',r75:'渲染 75% 的像素，稍微软一点，省不少显卡。',r50:'渲染一半像素，画面会糊一些，最省。'};
 /* 光柱强度存 FLAGS.rayK（0~1.5，默认 .75），跟存档同步，网页和壁纸一致；只有极致档有光柱，别的档不显示这一行 */
 function rayStrength(){const k=FLAGS.rayK;return typeof k==='number'&&k>=0?Math.min(k,1.5):.75;}
@@ -3806,6 +3834,11 @@ $('setBtn').onclick=e=>{e.stopPropagation();const s=$('settings').classList.togg
 document.querySelectorAll('#settings [data-q]').forEach(b=>b.onclick=()=>{Sound.ensure();applyQuality(b.dataset.q,true);updSettingsUI();toast(`画质已切到「${Q_PRESETS[b.dataset.q].name}」`);});
 document.querySelectorAll('#settings [data-r]').forEach(b=>b.onclick=()=>{Sound.ensure();applyRes(b.dataset.r,true);updSettingsUI();toast(`分辨率已切到 ${RES_PRESETS[b.dataset.r].name}`);});
 addEventListener('pointerdown',e=>{if($('settings').classList.contains('show')&&!$('settings').contains(e.target)&&e.target!==$('setBtn')&&!$('setBtn').contains(e.target)){$('settings').classList.remove('show');$('setBtn').classList.remove('on');}},true);
+/* 显示浏览器实际用的是哪块显卡：低配电脑卡，常常是浏览器在用集显，或者根本没开硬件加速（全靠 CPU 画） */
+{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info'),raw=String(gl.getParameter(x?x.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||''),m=raw.match(/^ANGLE \([^,]*,\s*(.+?)(?:,[^,]*)?\)$/),
+  nm=(m?m[1]:raw).replace(/^ANGLE Metal Renderer:\s*/,'').replace(/\s*\(0x[0-9a-f]+\)/i,'').replace(/\s*Direct3D.*$/i,'').trim(),el=$('gpuInfo');
+  const soft=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(raw),igpu=/intel.*(hd|uhd|iris)|radeon(\(tm\))? graphics|vega \d+ graphics/i.test(raw);
+  el.textContent='显卡：'+(nm||'未知')+(soft?'。浏览器没用上显卡，全靠 CPU 在画，请在浏览器设置里打开「使用硬件加速」再重启浏览器':igpu?'（核显）。电脑如果还有独立显卡，在系统的显示 / 图形设置里把浏览器设成「高性能」会快很多':'');}
 setInterval(()=>{if($('settings').classList.contains('show'))$('fpsNow').textContent=Math.round(QUALITY.fps);},500);
 // 天气面板
 function wxOpen(v){document.body.classList.toggle('wxOpen',v);$('wxPanel').classList.toggle('show',v);$('wxBtn').setAttribute('aria-expanded',v);if(v)updWxButton();}
@@ -4084,12 +4117,13 @@ function separate(){
 function updateLabels(){
   const w=innerWidth,h=innerHeight;
   for(const p of pets){
-    if(p.hidden){p.tag.style.visibility=p.bubble.style.visibility='hidden';continue;}
+    if(p.hidden){if(p.visS!=='hidden'){p.visS='hidden';p.tag.style.visibility=p.bubble.style.visibility='hidden';}continue;}
     _v.copy(p.headPos(.5)).project(camera);const vis=_v.z<1,x=(_v.x*.5+.5)*w,y=(-_v.y*.5+.5)*h;
-    p.tag.style.transform=`translate(${x}px,${y}px) translate(-50%,-100%)`;
-    p.bubble.style.transform=`translate(${x}px,${y-24}px) translate(-50%,-100%)`;
-    p.tag.style.visibility=p.bubble.style.visibility=vis?'visible':'hidden';
-    p.tag.classList.toggle('show',p.hovered||p===selected||p===holding);
+    /* 没在显示的名字和气泡不去动它的样式，免得浏览器每帧重算十几个元素的排版 */
+    const ts=!!(p.hovered||p===selected||p===holding),bs=p.bubbleT>-.4;if(ts!==p.tagOn){p.tagOn=ts;p.tag.classList.toggle('show',ts);p.tagT=T;}
+    if(ts||T-(p.tagT||0)<.4)p.tag.style.transform=`translate(${x}px,${y}px) translate(-50%,-100%)`;
+    if(bs)p.bubble.style.transform=`translate(${x}px,${y-24}px) translate(-50%,-100%)`;
+    const vs=vis?'visible':'hidden';if(p.visS!==vs){p.visS=vs;p.tag.style.visibility=p.bubble.style.visibility=vs;}
   }
 }
 const ring=new THREE.Mesh(new THREE.RingGeometry(.55,.7,40),new THREE.MeshBasicMaterial({color:0xff8a65,transparent:true,opacity:.85,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.visible=false;scene.add(ring);
@@ -4236,6 +4270,7 @@ function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv]
   if(sun.shadow.mapSize.x!==Q.shadow){sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
   renderer.shadowMap.autoUpdate=Q.shadowEvery===1;renderer.shadowMap.needsUpdate=true;
   POST.rays=!!Q.rays;TREEMAP.u.uTOn.value=Q.tree?1:0;if(Q.tree)TREEMAP.u.uTN.value.set(Q.tree[0],Q.tree[1]);for(const m of OUT.treeShadows||[])m.visible=!Q.tree;for(const d of OUT.dinos)d.shadowMesh.visible=!Q.tree;
+  lodApply();document.body.classList.toggle('lowq',!!Q.lod);
   if(Q.soft)sun.shadow.radius=Q.soft;
   {const ty=Q.soft?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;if(renderer.shadowMap.type!==ty){renderer.shadowMap.type=ty;scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true;});}}
   if(Q.grass)buildDenseGrass();if(OUT.denseGrass)OUT.denseGrass.visible=!!Q.grass;
@@ -4305,7 +4340,7 @@ if(WP){
 }
 /* 快进宠物（测试用，不渲染） */
 function simPets(dt,t){updYard(dt,t);for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
-window.__cafe={WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={LOD,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
