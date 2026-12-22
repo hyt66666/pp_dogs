@@ -145,7 +145,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
   box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 0 3px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45);transition:transform .15s}
 #tbRange:active::-webkit-slider-thumb{transform:scale(1.12)}
 #tbRange::-moz-range-thumb{width:15px;height:15px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 0 3px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45)}
-#tbNow{width:26px;height:26px;display:grid;place-items:center;border:none;border-radius:50%;padding:0;cursor:pointer;color:var(--g-mut);background:rgba(255,255,255,.6);box-shadow:var(--g-btn);transition:all .18s}
+#tbNow{width:26px;height:26px;display:grid;place-items:center;border:none;border-radius:50%;padding:0;cursor:pointer;color:var(--g-mut);background:rgba(255,255,255,.6);box-shadow:var(--g-btn)}
 #tbNow .ico{width:15px;height:15px}
 #tbNow:hover{color:var(--g-txt)}
 #tbNow.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
@@ -1033,7 +1033,7 @@ buildOutdoor();
    布景：院子里手动摆放 / 挪动 / 旋转 / 删除的摆件（路灯、长椅、花丛…），存进共享存档，网页和壁纸一致
    ===================================================================== */
 /* 前院（2026-12）：老存档里没有，第一次打开时补上，见 decorMigrate */
-const YARD_NEW=[{k:'course',x:31.7,z:-9,r:1.2},{k:'garden',x:10.9,z:17.9},{k:'picnic',x:19.4,z:17.2,r:.35},{k:'campfire',x:24.6,z:18.6},{k:'gate',x:4.45,z:22.6,r:-.18},{k:'mailbox',x:6.5,z:22.4,r:.4},{k:'flowers',x:2.65,z:13.6},{k:'flowers',x:5.3,z:13.4},{k:'flowers',x:3.3,z:16.8},{k:'flowers',x:5.95,z:16.7},{k:'flowers',x:3.4,z:20},{k:'flowers',x:6.05,z:20}];
+const YARD_NEW=[{k:'course',x:31.7,z:-9,r:1.2},{k:'garden',x:-2.6,z:13.8},{k:'picnic',x:19.4,z:17.2,r:.35},{k:'campfire',x:24.6,z:18.6},{k:'gate',x:4.45,z:22.6,r:-.18},{k:'mailbox',x:6.5,z:22.4,r:.4},{k:'flowers',x:2.65,z:13.6},{k:'flowers',x:5.3,z:13.4},{k:'flowers',x:3.3,z:16.8},{k:'flowers',x:5.95,z:16.7},{k:'flowers',x:3.4,z:20},{k:'flowers',x:6.05,z:20}];
 const DECOR_DEFAULT=[...YARD_NEW,{k:'lamp',x:-6,z:9.9},{k:'lamp',x:6.5,z:9.9},{k:'lamp',x:12.7,z:-6.6},{k:'lamp',x:12.9,z:8.7},{k:'bench',x:22,z:11.6,r:Math.PI}];
 const decorPost=std(0x4b3b33,{roughness:.6}),decorWood=std(0xb07a52,{roughness:.8});
 const decorGlowTex=canvasTex(128,128,g=>{const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.45,'rgba(255,255,255,.35)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);});
@@ -1165,7 +1165,10 @@ function decorRemove(it){scene.remove(it.g);it.g.traverse(o=>{if(o.geometry)o.ge
 function decorMove(it,x,z,r){it.x=x;it.z=z;if(r!=null)it.r=r;it.g.position.set(x,GY,z);it.g.rotation.y=it.r;decorObs(it);if(DECOR.sel===it)decorSelect(it);}
 function decorData(){return DECOR.items.map(i=>({k:i.k,x:+i.x.toFixed(2),z:+i.z.toFixed(2),r:+i.r.toFixed(3),s:i.s}));}
 /* dv 写在存档最外层而不是 FLAGS 里：还没刷新的旧版页面会丢掉它不认识的摆件再存档，那种存档没有 dv，不能当真 */
-function decorMigrate(sv){if(sv&&sv.dv>=2)return;for(const d of YARD_NEW){if(DECOR.items.some(i=>i.k===d.k&&Math.hypot(i.x-d.x,i.z-d.z)<.5))continue;if(DECOR_KINDS[d.k].big||decorOk(d.k,d.x,d.z))decorAdd(d);}}
+function decorMigrate(sv){if(sv&&sv.dv>=3)return;
+  /* dv 3：菜园从路右边搬到左边；主人自己挪过的不动 */
+  if(sv&&sv.dv===2){const g=DECOR.items.find(i=>i.k==='garden'&&Math.hypot(i.x-10.9,i.z-17.9)<.1),n=YARD_NEW.find(d=>d.k==='garden');if(g&&decorOk('garden',n.x,n.z,g))decorMove(g,n.x,n.z,0);return;}
+  for(const d of YARD_NEW){if(DECOR.items.some(i=>i.k===d.k&&Math.hypot(i.x-d.x,i.z-d.z)<.5))continue;if(DECOR_KINDS[d.k].big||decorOk(d.k,d.x,d.z))decorAdd(d);}}
 function decorLoad(list){for(const it of DECOR.items.slice())decorRemove(it);for(const d of (Array.isArray(list)?list:DECOR_DEFAULT))decorAdd(d);}
 function decorChanged(){try{saveGame();}catch(e){}}
 // 能放的地方：院子草地（不进屋、不下湖、别离太远），也别和别的摆件叠在一起
@@ -1219,7 +1222,7 @@ function yardPoint(near,maxD,rad){for(let i=0;i<80;i++){let x,z;if(near){const a
 /* 屋前的 in 点别放在 (2.6,7.2)：那儿有盆绿植，宠物会一直往花盆里挤、出不了门 */
 const DOORS=[{in:V3(1.3,0,7.0),out:V3(2.6,GY,10.3)},{in:V3(10.2,0,1.2),out:V3(12.7,GY,1.2)}];
 // 院子路点：屋前灌木外侧一条、屋子和湖之间一条、湖的外圈；直线走不通时绕路点
-const YARD_WP=[[-8,11.8],[-2,11.8],[2.6,11.4],[7,11.8],[11.6,11.9],[13.7,10.2],[13.7,5],[13.7,-2.5],[13.6,-8.3],[19,12.6],[26,12.6],[33,12],[37.3,6],[37.3,-3],[33,-8.4],[24,-8.6],[18,-8.6],[22,-13],[22,-10.5],[39,-10],[39,-4],[31,-3.2],[38,8],[42,2],[38,14],[28,22],[22,22.5],[15.2,14],[15.2,22.5],[6,23.6],[2,20],[-2,15]].map(([x,z])=>V3(x,GY,z));
+const YARD_WP=[[-8,11.8],[-2,11.8],[2.6,11.4],[7,11.8],[11.6,11.9],[13.7,10.2],[13.7,5],[13.7,-2.5],[13.6,-8.3],[19,12.6],[26,12.6],[33,12],[37.3,6],[37.3,-3],[33,-8.4],[24,-8.6],[18,-8.6],[22,-13],[22,-10.5],[39,-10],[39,-4],[31,-3.2],[38,8],[42,2],[38,14],[28,22],[22,22.5],[15.2,14],[15.2,22.5],[6,23.6],[2,20],[-7.4,11],[-7.4,16.8],[-2.6,17.2],[1.9,12.4]].map(([x,z])=>V3(x,GY,z));
 function yardSegFree(a,b,rad){const n=Math.max(2,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.4));for(let i=1;i<n;i++){const t=i/n;if(!yardFree(lerp(a.x,b.x,t),lerp(a.z,b.z,t),rad))return false;}return true;}
 function yardRoute(from,goal,rad){
   if(yardSegFree(from,goal,rad))return goal;
@@ -2288,7 +2291,7 @@ function petData(p){return {name:p.name,sp:p.species,vi:VARIANTS[p.species].inde
   likes:p.likes,hates:p.hates,affection:+p.affection.toFixed(1),pats:p.pats,treats:p.treats,needs:{hunger:+p.needs.hunger.toFixed(1),energy:+p.needs.energy.toFixed(1),joy:+p.needs.joy.toFixed(1)},firsts:p.firsts||{}};}
 function applyPetData(p,d,sameDay){Object.assign(p,{sex:d.sex,age:d.age,birthday:d.birthday,weight:d.weight,likes:d.likes||p.likes,hates:d.hates||p.hates,affection:d.affection??p.affection,firsts:d.firsts||{}});
   if(sameDay){p.pats=d.pats||0;p.treats=d.treats||0;}if(d.needs)Object.assign(p.needs,d.needs);}
-function saveData(){FLAGS.patDay=todayKey();return {v:1,t:Date.now(),patCount,pets:pets.map(petData),rel:REL,diary:DIARY,flags:FLAGS,dex:DEX,dv:2,decor:decorData(),wx:typeof WX!=='undefined'?{kind:WX.kind,until:WX.until,snow:WX.snow}:null};}
+function saveData(){FLAGS.patDay=todayKey();return {v:1,t:Date.now(),patCount,pets:pets.map(petData),rel:REL,diary:DIARY,flags:FLAGS,dex:DEX,dv:3,decor:decorData(),wx:typeof WX!=='undefined'?{kind:WX.kind,until:WX.until,snow:WX.snow}:null};}
 function saveGame(beacon){let data;try{data=saveData();localStorage.setItem(SAVE_KEY,JSON.stringify(data));}catch(e){console.warn('存档失败',e);return;}
   if(!SYNC.online||SYNC.role!=='leader')return;const url=`/api/save?id=${SYNC.id}`,body=JSON.stringify(data);
   if(beacon&&navigator.sendBeacon){navigator.sendBeacon(url,new Blob([body],{type:'application/json'}));return;}
@@ -2306,7 +2309,7 @@ async function applyRemote(sv){
   if(sv.flags&&Q_PRESETS[sv.flags.quality]&&sv.flags.quality!==QUALITY.level)applyQuality(sv.flags.quality);
   if(sv.flags&&RES_PRESETS[sv.flags.res]&&sv.flags.res!==QUALITY.res)applyRes(sv.flags.res);
   for(const [k,v] of Object.entries(sv.dex||{})){const o=DEX[k];if(!o||v.t<o.t)DEX[k]={...v,n:Math.max(v.n||1,o?.n||1)};else o.n=Math.max(o.n||1,v.n||1);}
-  if(Array.isArray(sv.decor)&&sv.dv>=2&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
+  if(Array.isArray(sv.decor)&&sv.dv>=3&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
   if(typeof sv.patCount==='number'&&sv.flags?.patDay===todayKey()){patCount=sv.patCount;patEl.textContent=patCount;}
   if(!wxManual()&&!WX.real&&sv.wx&&sv.wx.kind&&sv.wx.kind!==WX.kind){setWeather(sv.wx.kind,true);WX.until=sv.wx.until;}
   try{if(BOOK.open)renderBook();}catch(e){}refreshCards();}
