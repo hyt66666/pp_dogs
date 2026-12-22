@@ -972,8 +972,19 @@ function yardRoute(from,goal,rad){
   for(const w of W)if(yardSegFree(from,w,rad)){const l=L(w,goal);if(l<bl){bl=l;best=w;}}// 实在不行：先去离目标最近的能直达的路点
   return best||goal;}
 const nearestDoor=(p,key)=>DOORS.reduce((a,d)=>Math.hypot(d[key].x-p.x,d[key].z-p.z)<Math.hypot(a[key].x-p.x,a[key].z-p.z)?d:a);
-const rippleGeo=new THREE.RingGeometry(.3,.38,32),rippleMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.6,depthWrite:false});
-function ripple(x,z,s=1){const m=new THREE.Mesh(rippleGeo,rippleMat.clone());m.rotation.x=-Math.PI/2;m.position.set(x,WATER_Y+.01,z);m.scale.setScalar(s);m.renderOrder=3;scene.add(m);OUT.ripples.push({m,t:0,s});}
+// 水波：一组同心的波（亮的波峰 + 稍暗的波谷），先快后慢地扩散、越走越细越淡，边缘带一点不规则；不是一个白圈放大
+const rippleGeo=new THREE.PlaneGeometry(1,1);rippleGeo.rotateX(-Math.PI/2);
+const rippleMat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uSeed:{value:0},uNight:{value:0},uL:{value:new THREE.Vector2(0,1)}},transparent:true,depthWrite:false,fog:false,
+  vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform float uT,uSeed,uNight;uniform vec2 uL;varying vec2 vU;
+    void main(){vec2 q=(vU-.5)*2.;float d=length(q),an=atan(q.y,q.x);d+=.006*sin(an*3.+uSeed)+.004*sin(an*7.-uSeed*1.7)+.003*sin(an*13.+uSeed*2.3);
+      float e=1.-pow(1.-uT,2.2),fade=pow(1.-uT,1.6),crest=0.,trough=0.;
+      for(int i=0;i<3;i++){float r=e*.92-float(i)*.15;if(r<=.02)continue;float w=.03+.04*uT;float k=1.-float(i)*.32;
+        crest+=exp(-pow((d-r)/w,2.))*k;trough+=exp(-pow((d-r+w*1.9)/w,2.))*k;}
+      crest*=fade*(1.-smoothstep(.85,1.,d));trough*=fade*(1.-smoothstep(.85,1.,d));
+      float side=.35+.65*smoothstep(-.6,.9,dot(normalize(q+1e-4),uL));float a=clamp(crest*.3*side*(1.-uNight*.6)+trough*.13,0.,.45);vec3 c=mix(vec3(.05,.16,.22),vec3(1.,1.,.98),crest/(crest+trough+1e-4));
+      gl_FragColor=vec4(c,a);}`});
+function ripple(x,z,s=1){const m=new THREE.Mesh(rippleGeo,rippleMat.clone());m.material.uniforms.uSeed.value=Math.random()*6.28;m.position.set(x,WATER_Y+.012,z);m.scale.setScalar(s*3.6);m.renderOrder=3;scene.add(m);OUT.ripples.push({m,t:0,s,life:1.9+s*.4});}
 
 /* ---------- 恐龙：mint.gg CC0 静态模型 + 自动绑骨骼；按真实比例（约 2.2 单位/米）放在屋后远处的草地上 ---------- */
 const M_PER=2.2;
@@ -1505,7 +1516,7 @@ function duckParadeTick(dt){if(DUCK.parade>0){DUCK.parade-=dt;return;}DUCK.parad
 function updOutdoor(dt,T){
   updLife(dt,T);updWild(dt,T);dinoReact(dt);
   for(let i=HOLES.length-1;i>=0;i--){const h=HOLES[i];h.t+=dt;if(h.t>150){const a=1-(h.t-150)/20;h.g.children[0].material.opacity=Math.max(0,a);h.g.children[1].scale.setScalar(Math.max(.01,a));if(a<=0){scene.remove(h.g);HOLES.splice(i,1);}}}
-  for(let i=OUT.ripples.length-1;i>=0;i--){const r=OUT.ripples[i];r.t+=dt;r.m.scale.setScalar(r.s*(1+r.t*2.2));r.m.material.opacity=.6*(1-r.t/1.4);if(r.t>=1.4){scene.remove(r.m);r.m.material.dispose();OUT.ripples.splice(i,1);}}
+  for(let i=OUT.ripples.length-1;i>=0;i--){const r=OUT.ripples[i];r.t+=dt;const U=r.m.material.uniforms;U.uT.value=Math.min(1,r.t/r.life);U.uNight.value=nightT;U.uL.value.set(-LIGHT_DIR.value.x,LIGHT_DIR.value.z).normalize();if(r.t>=r.life){scene.remove(r.m);r.m.material.dispose();OUT.ripples.splice(i,1);}}
   if(OUT.waterU){const U=OUT.waterU;U.uT.value=T;U.uNight.value=nightT;U.uDim.value=WX.dim||0;U.uL.value.copy(LIGHT_DIR.value);if(scene.fog)U.uSky.value.copy(scene.fog.color).lerp(FOG_ZENITH,.75*(1-nightT)).multiplyScalar(.68);}
   // 小鸭子
   if(OUT.pond){duckParadeTick(dt);for(const f of OUT.floaties)duckUpdate(f,dt,T);updCrumbs(dt);}
@@ -3679,7 +3690,7 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
