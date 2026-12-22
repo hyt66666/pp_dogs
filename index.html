@@ -425,6 +425,62 @@ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     /* 灯灭着（颜色是 0）时连距离都不算 */
     if(q.includes(call))q=q.replace(call,'directLight.visible = false; if ( pointLight.color.r + pointLight.color.g + pointLight.color.b > 0.0 ) '+call);
     else console.warn('点光源跳过：three 的光照代码结构变了，灭灯提前跳过没生效');THREE.ShaderChunk.lights_fragment_begin=q;}else console.warn('点光源跳过：three 的光照代码结构变了，没替换成功');}
+/* 雨雪留在地上的痕迹：积雪、打湿、水坑。材质打上 defines.WX_SURF（草地另加 WX_GROUND，雪层加 WX_LAYER）就会带上，见 wxSurf()。
+   uWx = 积雪 0~1、湿 0~1、水坑 0~1、时间；uWr.x = 正在下的雨有多大。用类型数组是因为 three 克隆 uniforms 时不会复制它，所有材质共用同一份。
+   uWxT 是一张可平铺的噪声图：r 积雪高低、g 哪里容易积水、b 细碎起伏；雪层的高度 JS 也按同一张图算，两边对得上 */
+const WXU={uWx:{value:new Float32Array(4)},uWr:{value:new Float32Array(4)},uWxT:{value:null},yTree:{value:0},yDino:{value:0}},WXN={N:256,S:64,d:null};
+{const N=WXN.N,fb=(cells,seed)=>{const L=cells.map((c,k)=>{const g=new Float32Array(c*c);let r=seed*97+k*31+7;for(let i=0;i<g.length;i++){r=(r*16807)%2147483647;g[i]=(r%10007)/10007;}return [c,g];});
+    const o=new Float32Array(N*N);let lo=9,hi=-9;for(let y=0;y<N;y++)for(let x=0;x<N;x++){let v=0,w=1;for(const [c,g] of L){const u=x/N*c,t=y/N*c,i=Math.floor(u),j=Math.floor(t);let a=u-i,b=t-j;a=a*a*(3-2*a);b=b*b*(3-2*b);const G=(p,q)=>g[(q%c)*c+p%c];
+      v+=w*((G(i,j)*(1-a)+G(i+1,j)*a)*(1-b)+(G(i,j+1)*(1-a)+G(i+1,j+1)*a)*b);w*=.5;}o[y*N+x]=v;lo=Math.min(lo,v);hi=Math.max(hi,v);}
+    return o.map(v=>(v-lo)/(hi-lo));};
+  const r=fb([16,40,90],1),g=fb([30,64],2),b=fb([32,64,128],3),d=new Uint8Array(N*N*4);for(let i=0;i<N*N;i++){d[i*4]=r[i]*255;d[i*4+1]=g[i]*255;d[i*4+2]=b[i]*255;d[i*4+3]=255;}
+  const t=new THREE.DataTexture(d,N,N);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;WXU.uWxT.value=t;WXN.d=d;}
+function wxNoise(x,z){const N=WXN.N,u=x/WXN.S*N-.5,v=z/WXN.S*N-.5,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,G=(p,q)=>WXN.d[((((q%N)+N)%N)*N+((p%N)+N)%N)*4]/255;return (G(i,j)*(1-a)+G(i+1,j)*a)*(1-b)+(G(i,j+1)*(1-a)+G(i+1,j+1)*a)*b;}
+const WX_RING=`float wxRing(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.17+3.7;vec2 c=floor(p),f=fract(p)-.5;float k=fract(sin(dot(c,vec2(127.1,311.7)))*43758.5453),u=t*1.3+k*7.,a=fract(u),b=fract(sin(dot(c+floor(u),vec2(269.5,183.3)))*43758.5453);
+  float d=length(f-(vec2(b,fract(b*57.))-.5)*.5)-a*.3;s+=smoothstep(.05,0.,abs(d))*(1.-a);}return s;}`;
+{const C=THREE.ShaderChunk,U=THREE.ShaderLib.physical.uniforms;for(const k of ['uWx','uWr','uWxT'])U[k]=WXU[k];
+  C.fog_pars_vertex+='\n#ifdef WX_SURF\nvarying vec3 vWxP;\n#endif\n';
+  C.fog_vertex+='\n#ifdef WX_SURF\n{vec4 wq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;\n#endif\nvWxP=(modelMatrix*wq).xyz;}\n#endif\n';
+  C.fog_pars_fragment+=`
+#ifdef WX_SURF
+varying vec3 vWxP;uniform vec4 uWx,uWr;uniform sampler2D uWxT;
+${WX_RING}
+#endif
+`;
+  C.emissivemap_fragment+=`
+#ifdef WX_SURF
+float wxC=0.,wxW=0.;
+if(uWx.x+uWx.y+uWx.z>.002){vec2 wq=vWxP.xz/64.;float wf=texture2D(uWxT,wq*7.3).b;
+#ifdef WX_GROUND
+  vec4 wt=texture2D(uWxT,wq);float wd=uWx.x*1.6-wt.r+(wf-.5)*.14,wg=1.;
+  #ifdef WX_LAYER
+  if(wd<.05)discard;
+  #endif
+  wxC=smoothstep(0.,.12,wd);
+  float wp=1.02-.38*uWx.z,wn=wt.g+(wf-.5)*.05;wxW=smoothstep(wp,wp+.045,wn)*step(.01,uWx.z)*(1.-wxC)*(1.-smoothstep(70.,110.,length(vWxP.xz)));
+  float wr=smoothstep(wp-.12,wp,wn)*step(.01,uWx.z);/* 水坑边上一圈湿泥 */
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.5,.66,.46),uWx.y)*(1.-.22*wr);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.06,.058,.036),wxW*.85);roughnessFactor=mix(mix(roughnessFactor,.72,uWx.y),.06,wxW);
+  if(wxC>.01){float e=1./256.;vec2 wh=vec2(texture2D(uWxT,wq+vec2(e,0.)).r-texture2D(uWxT,wq-vec2(e,0.)).r,texture2D(uWxT,wq+vec2(0.,e)).r-texture2D(uWxT,wq-vec2(0.,e)).r);
+    normal=normalize(mix(normal,(viewMatrix*vec4(normalize(vec3(wh.x*3.2,1.,wh.y*3.2)),0.)).xyz,wxC));}
+#else
+  vec3 wN=inverseTransformDirection(normal,viewMatrix);float wg=(abs(vWxP.x)>11.55||abs(vWxP.z)>8.55)?smoothstep(${(-.62-.15).toFixed(3)},${(-.62-.08).toFixed(3)},vWxP.y):0.;
+  float wn=texture2D(uWxT,vWxP.xz/13.).r*.5+texture2D(uWxT,vec2(vWxP.x-vWxP.z,vWxP.y*1.6)/13.+.37).r*.5,wd=uWx.x*1.6*smoothstep(.1,.85,wN.y)-wn*.95+(wf-.5)*.12;
+  wxC=smoothstep(0.,.1,wd)*wg;diffuseColor.rgb*=1.-uWx.y*wg*.3;roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,uWx.y*wg);
+#endif
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.2,1.26,1.36)*(.93+.1*wf),wxC);roughnessFactor=mix(roughnessFactor,.9,wxC);}
+#endif
+`;
+  C.opaque_fragment+=`
+#if defined(WX_GROUND)&&defined(USE_FOG)
+if(wxW>.01){vec3 wv=normalize(cameraPosition-vWxP);float wF=.34+.6*pow(1.-max(wv.y,0.),3.),wr=uWr.x>.02?(wxRing(vWxP.xz*1.5,uWx.w))*min(1.,uWr.x*1.5):0.;
+  /* 倒影：往上看是天，低处是远处林子的暗影，用噪声把分界打散 */
+  float wl=dot(fogColor,vec3(.3,.59,.11));vec2 wa=vWxP.xz/64.*.8;float wm=texture2D(uWxT,wa).r;vec3 wk=mix(vec3(.10,.15,.11)*wl,vec3(.5,.66,.78)*wl,smoothstep(.1,.62,wv.y*.7+(wm-.5)*.45));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,wk,wxW*min(wF+.12,.8))+vec3(.8,.9,1.)*wl*wr*.2*wxW;}
+#endif
+`;}
+/* 给一堆物件的材质打标记，会落雪、会淋湿。透明的（玻璃、贴地阴影）和不受光的不管 */
+function wxSurf(root,skip){const f=o=>{if(skip&&skip(o))return;if(o.isMesh&&!o.isSkinnedMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m.isMeshStandardMaterial&&!m.transparent&&!m.defines.WX_SURF){m.defines.WX_SURF='';m.needsUpdate=true;}for(const c of o.children)f(c);};f(root);}
 const SOFT_GLSL=`
   float ppIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
   vec2 ppVogel(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
@@ -466,7 +522,7 @@ wrap.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(34,1,1,900);// 近裁剪面别太小：远裁剪面 900 时 near=.1 深度精度不够，地板和地台会互相闪（穿模）
 const CAM_DIR=V3(17.6,15.6,20.9), TGT_HOME=V3(0,.4,-.3);
-const controls=new OrbitControls(camera,renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);let camDrag=false;controls.addEventListener('start',()=>{camDrag=true;});controls.addEventListener('end',()=>{camDrag=false;});
 controls.enableDamping=true;controls.dampingFactor=.08;
 controls.minDistance=5;controls.maxDistance=120;
 controls.maxPolarAngle=Math.PI*.46;
@@ -840,7 +896,7 @@ const SUNMASK={u:{uSM:{value:null}},a:null,b:null,
 const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:5120,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,aoK:.5,rayDiv:4,grass:true,soft:34,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
   high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:5120,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:22,tree:[12,20],treeMap:4096,treeEvery:2},
   mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2560,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:15,tree:[8,14],treeMap:2048,treeEvery:3},
-  low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false,lod:true}};
+  low:{name:'流畅',cap:30,msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:3,bloom:false,bloomPasses:0,ao:false,grass:false,lod:true}};
 const RES_PRESETS={full:{name:'100%',k:1},r75:{name:'75%',k:.75},r50:{name:'50%',k:.5}};
 /* 动物、恐龙、家具、花草都按屏幕上的大小选面数（所有画质）：meshoptimizer 算出几级精简网格和每级的最大偏差（世界单位），
    偏差投到屏幕上不到 0.3 个像素才用（放到 0.5 时近看耳尖明暗会起棱），所以看不出区别；凑近了自动换回原网格。流畅档放宽到 1.2 像素，同样越放大越细。画面外的动物只剩影子可能入画，标准放宽。
@@ -868,7 +924,7 @@ function lodPick(e,pu){const S=lodSet(e.base.index,e.base),lim=QUALITY.p.lod?1.2
 let lodSt=[],lodStT=-1e9;
 function lodStatics(K,cp){const now=performance.now();if(now-lodStT>2000){lodStT=now;const old=new Map(lodSt.map(e=>[e.m,e])),skip=new Set([...pets,...OUT.dinos].map(o=>o.root));lodSt=[];
     const walk=o=>{if(skip.has(o))return;const e=old.get(o);if(e&&(o.geometry===e.base||e.k&&o.geometry===lodGeo(e.base,lodSet(e.base.index,e.base),e.k)))lodSt.push(e);
-      else if(lodCan(o)&&o!==OUT.bed&&o!==OUT.ground&&!o.material.transparent){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();lodSt.push({m:o,base:o.geometry,k:0});}
+      else if(lodCan(o)&&o!==OUT.bed&&o!==OUT.ground&&o!==OUT.snowL&&!o.material.transparent){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();lodSt.push({m:o,base:o.geometry,k:0});}
       for(const c of o.children)walk(c);};walk(scene);}
   for(const e of lodSt){const W=e.m.matrixWorld,b=e.base.boundingSphere;_ls.setFromMatrixScale(W);const sc=Math.max(_ls.x,_ls.y,_ls.z);_lb.center.copy(b.center).applyMatrix4(W);_lb.radius=b.radius*sc;
     const d=Math.max(1,cp.distanceTo(_lb.center)-_lb.radius);lodPick(e,LOD.off?1e12:K*sc/d*(_lf.intersectsSphere(_lb)?1:.3));}}
@@ -961,8 +1017,8 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
 {float a=gn(vGW*.045),b=gn(vGW*.13+7.3),c=gn(vGW*.6+2.1);float m=a*.65+b*.35;
  diffuseColor.rgb*=mix(vec3(.86,.93,.84),vec3(1.06,1.04,.9),smoothstep(.3,.75,m));diffuseColor.rgb*=.96+.08*c;}`)
       .replace('#include <opaque_fragment>',`#include <opaque_fragment>
-if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.0116),min(.68,uTOp*groundShade(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
-  ground.material.customProgramCacheKey=()=>'groundVar';
+if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423,.0116),gl_FragColor.rgb*vec3(.26,.31,.42),wxC),min(.68,uTOp*groundShade(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
+  ground.material.customProgramCacheKey=()=>'groundVar';ground.material.defines.WX_SURF='';ground.material.defines.WX_GROUND='';
 
   // ---------- 远处山丘 ----------
   const hillM=std(0x9cc98a,{roughness:1,flatShading:true}),HG=hillGeo();
@@ -995,7 +1051,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   [trunks,cones,balls].forEach(m=>{m.castShadow=false;m.receiveShadow=false;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;scene.add(m);});
   // 树影：和恐龙一样的平面投影（远处的树也有影子，跟着太阳转、太阳低时拉长）；模板缓冲保证重叠处不叠黑
   const tsm=new THREE.MeshBasicMaterial({color:0x2a3a1c,transparent:true,opacity:.26,depthWrite:false,stencilWrite:true,stencilRef:0,stencilFunc:THREE.EqualStencilFunc,stencilZPass:THREE.IncrementStencilOp});
-  tsm.onBeforeCompile=sh=>{sh.uniforms.uL=LIGHT_DIR;sh.uniforms.uY={value:GY+.025};
+  tsm.onBeforeCompile=sh=>{sh.uniforms.uL=LIGHT_DIR;sh.uniforms.uY=WXU.yTree;
     sh.fragmentShader='varying float vH;\n'+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.a*=mix(2.2,1.25,smoothstep(0.,7.,vH));');
     sh.vertexShader='uniform vec3 uL;uniform float uY;varying float vH;\n'+sh.vertexShader.replace('#include <project_vertex>',
       'vec4 lp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n lp=instanceMatrix*lp;\n#endif\nvec4 wp=modelMatrix*lp;vH=wp.y-uY;wp.xyz-=uL*((wp.y-uY)/uL.y);wp.y=uY;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;');};
@@ -1051,10 +1107,11 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   // 水面：真起伏 + 倒影（Reflector）+ 折射（另渲一张水下的图和深度，按真实水深吸光）+ 水底光斑 + 太阳高光
   const RW=Math.min(1024,Math.round(innerWidth*.6)),RH=Math.round(RW*innerHeight/innerWidth);
   const water=new Reflector(kGeo,{textureWidth:RW,textureHeight:RH,clipBias:.003,shader:{name:'PondWater',
-    uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},uRefl:{value:1},uCrop:{value:new THREE.Vector2(1,1)},uNight:{value:0},uDim:{value:0},uL:{value:new THREE.Vector3(0,-1,0)},uSky:{value:new THREE.Color(0xb6dcec)},tRf:{value:null},tRz:{value:null},uRM:{value:new THREE.Matrix4()},uRMi:{value:new THREE.Matrix4()}},
+    uniforms:{uWx:WXU.uWx,uWr:WXU.uWr,color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},uRefl:{value:1},uCrop:{value:new THREE.Vector2(1,1)},uNight:{value:0},uDim:{value:0},uL:{value:new THREE.Vector3(0,-1,0)},uSky:{value:new THREE.Color(0xb6dcec)},tRf:{value:null},tRz:{value:null},uRM:{value:new THREE.Matrix4()},uRMi:{value:new THREE.Matrix4()}},
     vertexShader:`${WAVE_GLSL}uniform mat4 textureMatrix;attribute float aK;varying vec4 vUv;varying float vK;varying vec3 vW;
       void main(){vK=aK;vUv=textureMatrix*vec4(position,1.);vec4 w=modelMatrix*vec4(position,1.);w.y+=pondWave(w.xz).x+simH(w.xz);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader:`${WAVE_GLSL}uniform sampler2D tDiffuse,tRf;uniform highp sampler2D tRz;uniform float uNight,uDim,uRefl;uniform vec2 uCrop;uniform vec3 uL,uSky;uniform mat4 uRM,uRMi;varying vec4 vUv;varying float vK;varying vec3 vW;
+    fragmentShader:`${WAVE_GLSL}uniform vec4 uWx,uWr;${WX_RING}
+      uniform sampler2D tDiffuse,tRf;uniform highp sampler2D tRz;uniform float uNight,uDim,uRefl;uniform vec2 uCrop;uniform vec3 uL,uSky;uniform mat4 uRM,uRMi;varying vec4 vUv;varying float vK;varying vec3 vW;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       vec2 pj(vec3 w){vec4 q=uRM*vec4(w,1.);return clamp(q.xy/q.w*.5+.5,vec2(.002),vec2(.998));}
@@ -1062,6 +1119,11 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
       /* 水底光斑：水面起伏把阳光聚成一张晃动的网 */
       float caus(vec2 q){vec2 p=mod(q*1.55,6.2831853)-250.,i=p;float c=1.;for(int k=0;k<4;k++){float t=uWT*.55*(1.-3.5/float(k+1));i=p+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));c+=1./length(vec2(p.x/(sin(i.x+t)/.005),p.y/(cos(i.y+t)/.005)));}c=1.17-pow(c/4.,1.4);return min(pow(abs(c),8.),1.6);}
       float bedD(float k){float d=0.;${BED.slice(1).map(([k,y],i)=>`d=k>${BED[i][0].toFixed(3)}?mix(${(-BED[i][1]).toFixed(3)},${(-y).toFixed(3)},clamp((k-${BED[i][0].toFixed(3)})/${(k-BED[i][0]).toFixed(3)},0.,1.)):d;`).join('')}return d;}
+      /* 下雨：满湖的小圈；积雪：从岸边往湖心一点点结冰，冰上再盖雪 */
+      void wxPond(inout vec4 c,float lit){
+        if(uWr.x>.02)c.rgb+=(wxRing(vW.xz*1.25,uWx.w)+wxRing(vW.zx*.8+5.,uWx.w*.85))*.13*min(1.,uWr.x*1.4)*lit*mix(vec3(1.),uSky,.5);
+        if(uWx.x>.12){float m=n(vW.xz*.55)*.65+n(vW.xz*2.1)*.35,d=vK-(1.03-.36*smoothstep(.12,1.,uWx.x))+(m-.5)*.16,ic=smoothstep(0.,.018,d);if(ic>0.){
+          vec3 q=mix(vec3(.42,.58,.66),vec3(.8,.86,.94),smoothstep(.0,.13,d+(m-.5)*.12))*lit;q+=vec3(.12)*lit*(1.-smoothstep(.0,.03,d));q*=mix(vec3(1.),vec3(.38,.48,1.15),uNight);c=mix(c,vec4(q,1.),ic*mix(.72,1.,smoothstep(.0,.1,d)));}}}
       void main(){vec2 p=vW.xz,e=uSB.zw/vec2(384.,288.);vec3 w=pondWave(p);
         float s0=simH(p),sx1=simH(p+vec2(e.x,0.)),sx0=simH(p-vec2(e.x,0.)),sz1=simH(p+vec2(0.,e.y)),sz0=simH(p-vec2(0.,e.y));vec2 sg=vec2(sx1-sx0,sz1-sz0)/(2.*e);
         /* 细碎的小波：两层噪声反向流动，直接取坡度 */
@@ -1083,7 +1145,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
         float sp=(pow(max(dot(Ns,H),0.),1900.)*.7*fd+pow(max(dot(N,H),0.),70.)*.07)*sun;
         float slope=clamp(1.+dot(N2.xz,S.xz)*1.5,.45,1.9);
         if(uRefl<.5){/* 流畅档：不渲水下那张图，直接半透明叠在湖盆上 */
-          float D=max(bedD(vK)-.09,0.),T=exp(-D*1.5),A=clamp(max(1.-T,F)+sp,0.,1.);gl_FragColor=vec4(mix(sc*slope,refl,clamp(F/max(A,.05),0.,1.))+vec3(sp),A);return;}
+          float D=max(bedD(vK)-.09,0.),T=exp(-D*1.5),A=clamp(max(1.-T,F)+sp,0.,1.);gl_FragColor=vec4(mix(sc*slope,refl,clamp(F/max(A,.05),0.,1.))+vec3(sp),A);wxPond(gl_FragColor,lit);return;}
         /* 折射点按湖盆的真实深度估：近岸那侧坡是背对镜头的，拿屏幕上看到的深度去推会推到岸底下，裂出一道边 */
         vec2 b=pj(vW);vec3 B=un(b);float De=max(bedD(vK)+vW.y-(${GY.toFixed(3)}),.0);
         vec2 u=pj(vW+R*(De/max(-R.y,.35)));vec3 P=un(u);vec4 t=texture2D(tRf,u);if(P.y>vW.y-.004||t.a<.5){u=b;P=B;t=texture2D(tRf,u);}/* 折到了露出水面的东西，就不折 */
@@ -1093,16 +1155,16 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
         vec3 col=mix(sc,t.rgb*(1.+ca),clamp(t.a,0.,1.))*T*mix(1.,slope,.6)+sc*slope*(1.-T);
         col=mix(col,refl,F)+vec3(1.,.96,.88)*sp;
         float foam=smoothstep(.05,.004,min(De,max(vW.y-B.y,0.)))*(.35+.65*n(p*5.+uWT*.3))*.4;col=mix(col,vec3(.95)*lit,foam);
-        gl_FragColor=vec4(col,1.);
+        gl_FragColor=vec4(col,1.);wxPond(gl_FragColor,lit);
       }`}});
-  Object.assign(water.material.uniforms,WAVE_U);
+  Object.assign(water.material.uniforms,WAVE_U,{uWx:WXU.uWx,uWr:WXU.uWr});
   water.material.transparent=true;water.material.depthWrite=false;
   water.rotation.x=-Math.PI/2;water.position.set(PC.x,WATER_Y,PC.z);water.renderOrder=2;scene.add(water);
   const WU=water.material.uniforms;OUT.waterU=WU;water.frustumCulled=false;
   /* 水下那张图：只渲湖这一小段远近里的东西（近、远裁剪面夹住湖），草地和别处的实例化物件不画 */
   const rfRT=new THREE.WebGLRenderTarget(RW,RH,{type:THREE.HalfFloatType});rfRT.depthTexture=new THREE.DepthTexture(RW,RH,THREE.UnsignedIntType);OUT.rfRT=rfRT;WU.tRf.value=rfRT.texture;WU.tRz.value=rfRT.depthTexture;
   const _rfc=new THREE.PerspectiveCamera(),_rfh=[];_rfc.matrixAutoUpdate=false;_rfc.matrixWorldAutoUpdate=false;let rfN=0,rfL=[];
-  function renderBelow(r,sc,c,n0,f0){if(rfN++%90===0){rfL=[OUT.ground,OUT.shore,water];sc.traverse(o=>{if((o.isInstancedMesh&&!o.userData.bed)||o.isPoints||o.isSprite||o.isLine)rfL.push(o);});}
+  function renderBelow(r,sc,c,n0,f0){if(rfN++%90===0){rfL=[OUT.ground,OUT.shore,water,OUT.snowL];sc.traverse(o=>{if((o.isInstancedMesh&&!o.userData.bed)||o.isPoints||o.isSprite||o.isLine)rfL.push(o);});}
     _rfc.copy(c,false);_rfc.matrixWorld.copy(c.matrixWorld);_rfc.matrixWorldInverse.copy(c.matrixWorldInverse);const P=_rfc.projectionMatrix;P.copy(OUT.rfProj);const E=P.elements;E[2]=0;E[6]=0;E[10]=-(f0+n0)/(f0-n0);E[14]=-2*f0*n0/(f0-n0);_rfc.projectionMatrixInverse.copy(P).invert();
     WU.uRM.value.multiplyMatrices(P,_rfc.matrixWorldInverse);WU.uRMi.value.copy(WU.uRM.value).invert();
     _rfh.length=0;for(const o of rfL)if(o.visible){o.visible=false;_rfh.push(o);}
@@ -1170,7 +1232,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   duck(0xfff3c4,0);duck(0xffffff,1);duck(0xfff3c4,2);
 }
 buildOutdoor();
-{const T=OUT.treeFoot,m=new THREE.InstancedMesh(T.geometry,T.material,OUT.foot.length),d=new THREE.Object3D();OUT.foot.forEach(([x,z,r],i)=>{d.position.set(x,GY+.022,z);d.scale.set(r,1,r);d.updateMatrix();m.setMatrixAt(i,d.matrix);});m.frustumCulled=false;m.renderOrder=1;scene.add(m);}
+{const T=OUT.treeFoot,m=new THREE.InstancedMesh(T.geometry,T.material,OUT.foot.length),d=new THREE.Object3D();OUT.foot.forEach(([x,z,r],i)=>{d.position.set(x,GY+.022,z);d.scale.set(r,1,r);d.updateMatrix();m.setMatrixAt(i,d.matrix);});m.frustumCulled=false;m.renderOrder=1;scene.add(m);OUT.foot2=m;}
 /* =====================================================================
    布景：院子里手动摆放 / 挪动 / 旋转 / 删除的摆件（路灯、长椅、花丛…），存进共享存档，网页和壁纸一致
    ===================================================================== */
@@ -1289,7 +1351,7 @@ function growBed(root,k){const U=root.userData.beds[k],v=growthOf(k);if(Math.abs
       if(z>.45){const s=.3*smooth(.4,1,z)+.03,rip=smooth(.75,1,z),pm=std(new THREE.Color(0x8fae55).lerp(new THREE.Color(0xf08a2c),Math.round(rip*4)/4).getHex(),{roughness:.6});for(let j=0;j<7;j++){const a=j/7*6.28;const m=DM(new THREE.SphereGeometry(s*.62,9,7),pm,Math.cos(a)*s*.45,s*.62,Math.sin(a)*s*.45,g);m.scale.set(.85,1,.85);}DM(new THREE.CylinderGeometry(.025,.04,.13*z,5),stem,0,s*1.25,0,g);}}
     else{const h=1.75*z;g.rotation.y=.7+(R()-.5)*.5;DM(new THREE.CylinderGeometry(.022,.035,h,6),stem,0,h/2,0,g);for(let j=0;j<5;j++){const a=j*2.5,l=DM(new THREE.SphereGeometry(.15*z,7,5),j%2?leaf:leaf2,Math.cos(a)*.15*z,h*(.2+j*.13),Math.sin(a)*.15*z,g);l.scale.set(1.2,.25,.75);l.rotation.y=-a;}
       if(z>.55){const q=smooth(.5,1,z),H=new THREE.Group();H.position.set(0,h,.06);H.rotation.x=1.15;g.add(H);const pt=std(0xffc93c,{roughness:.7});for(let j=0;j<13;j++){const a=j/13*6.28;const l=DM(new THREE.SphereGeometry(.085*q,6,4),pt,Math.cos(a)*.2*q,0,Math.sin(a)*.2*q,H);l.scale.set(1.35,.22,.62);l.rotation.y=-a;}DM(new THREE.CylinderGeometry(.14*q,.13*q,.05*q,14),std(0x6b4226,{roughness:1}),0,.02,0,H);}else DM(new THREE.SphereGeometry(.07*z,7,5),leaf2,0,h,0,g);}}
-  c.updateMatrixWorld(true);const save=c.parent;save.remove(c);const px=c.position.clone();c.position.set(0,0,0);c.updateMatrixWorld(true);mergeGroup(c);for(const m of [...c.children])if(!m.isMesh)c.remove(m);c.position.copy(px);save.add(c);if(root.userData.it)c.traverse(o=>{o.userData.decor=root.userData.it;});}
+  c.updateMatrixWorld(true);const save=c.parent;save.remove(c);const px=c.position.clone();c.position.set(0,0,0);c.updateMatrixWorld(true);mergeGroup(c);for(const m of [...c.children])if(!m.isMesh)c.remove(m);c.position.copy(px);save.add(c);wxSurf(c);if(root.userData.it)c.traverse(o=>{o.userData.decor=root.userData.it;});}
 const DECOR={items:[],tool:'move',ghost:null,ghostRot:0,ghostOk:false,sel:null,drag:null,hover:null};
 const decorHitMat=new THREE.MeshBasicMaterial({visible:false});
 const decorRing=new THREE.Mesh(new THREE.RingGeometry(.85,1,48),new THREE.MeshBasicMaterial({color:0xff8a65,transparent:true,opacity:.9,depthWrite:false}));decorRing.rotation.x=-Math.PI/2;decorRing.visible=false;decorRing.renderOrder=3;scene.add(decorRing);
@@ -1297,7 +1359,7 @@ function decorRad(k){let r=0;for(const [x,z,rr] of DECOR_KINDS[k].obs)r=Math.max
 function decorMake(k,seed){const g=new THREE.Group();
   /* 脚下的暗部，跟树脚同一种；长条的摆件按形状拉长 */
   if(!DECOR_KINDS[k].big){const f=new THREE.Mesh(OUT.treeFoot.geometry,OUT.treeFoot.material),w={lamp:[.42,.42],mailbox:[.4,.4],tree:[1.1,1.1],bush:[1.15,1.05],flowers:[1.15,.95],bench:[1.7,.75],fence:[1.6,.4],doghouse:[1.25,1.1],gate:[1.7,.35]}[k]||[.8,.8];f.scale.set(w[0],1,w[1]);f.position.y=.022;f.renderOrder=1;g.add(f);}
-  DECOR_KINDS[k].build(g,seeded(seed||1));if(!DECOR_KINDS[k].big)mergeGroup(g);const hit=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(.45,decorRad(k)),Math.max(.45,decorRad(k)),DECOR_KINDS[k].big?.3:2,DECOR_KINDS[k].big?24:10),decorHitMat);hit.position.y=DECOR_KINDS[k].big?.15:1;g.add(hit);return g;}
+  DECOR_KINDS[k].build(g,seeded(seed||1));if(!DECOR_KINDS[k].big)mergeGroup(g);wxSurf(g);const hit=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(.45,decorRad(k)),Math.max(.45,decorRad(k)),DECOR_KINDS[k].big?.3:2,DECOR_KINDS[k].big?24:10),decorHitMat);hit.position.y=DECOR_KINDS[k].big?.15:1;g.add(hit);return g;}
 function decorObs(it){for(const o of it.obs){const i=OUT.obst.indexOf(o);if(i>=0)OUT.obst.splice(i,1);}it.obs=[];
   const c=Math.cos(it.r),sn=Math.sin(it.r);for(const [x,z,r] of DECOR_KINDS[it.k].obs){const o={x:it.x+x*c+z*sn,z:it.z-x*sn+z*c,r,decor:true};OUT.obst.push(o);it.obs.push(o);}}
 function decorAdd(d){if(!DECOR_KINDS[d.k])return null;const it={k:d.k,x:+d.x,z:+d.z,r:+d.r||0,s:d.s||Math.floor(Math.random()*1e9),obs:[]};
@@ -1352,11 +1414,23 @@ function mergeStatic(list,skip,parent=scene){const groups=new Map(),moving=new S
 {const g=new THREE.Group();scene.add(g);mergeStatic(OUT.padM,[],g);for(const m of g.children){m.material=m.material.clone();m.material.onBeforeCompile=sh=>{Object.assign(sh.uniforms,WAVE_U);sh.vertexShader=WAVE_GLSL+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.y+=pondWave(position.xz).x+simH(position.xz);');};m.material.customProgramCacheKey=()=>'pondFloat';m.castShadow=true;m.receiveShadow=true;}}
 OUT.mergeInfo=mergeStatic(OUT.meshes||[],OUT.floaties.map(f=>f.m));
 {const cm=[];for(const t of CAFE_TOP)t.traverse(o=>{if(o.isMesh)cm.push(o);});OUT.mergeCafe=mergeStatic(cm,[pompom,clockH,clockM]);}
+for(const o of [OUT.shore]){o.material.defines.WX_SURF='';}
+wxSurf(scene,o=>OUT.floaties.some(f=>f.m===o)||(o.isMesh&&!o.isInstancedMesh&&(()=>{o.updateWorldMatrix(true,false);if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();const c=o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);return Math.abs(c.x)<11&&Math.abs(c.z)<8;})()));
 /* ---------- 院子：宠物能出门的区域（屋前 + 屋右，绕开湖和障碍物；屋后是恐龙的地盘，不去） ---------- */
 const YARD={x0:-11,x1:44,z0:-15.5,z1:25},HOUSE={x0:-11.35,x1:11.35,z0:-8.35,z1:8.35};
 const inHouse=(x,z)=>x>HOUSE.x0&&x<HOUSE.x1&&z>HOUSE.z0&&z<HOUSE.z1;
 // 湖的"归一化半径"：<1 在水里，1.04~1.14 是岸边石头
 function lakeK(x,z){const P=OUT.pond;if(!P)return 99;const dx=(x-P.c.x)/P.r[0],dz=(z-P.c.z)/P.r[1];return Math.hypot(dx,dz)/P.R(Math.atan2(dz,dx));}
+/* 有厚度的雪层：一张细网格，高度 = 积雪量 − 噪声，低的地方沉在草地下面（草地画在它后面，自然露出来）；积雪越多盖得越满、越厚，脚会陷进去。
+   湖和屋子那里压下去，外圈压下去交给草地自己变白 */
+const SNOWL=(()=>{const X0=-36,Z0=-34,W=96,H=80,nx=192,nz=160,g=new THREE.BufferGeometry(),n=(nx+1)*(nz+1),pos=new Float32Array(n*3),nor=new Float32Array(n*3),uv=new Float32Array(n*2),R=new Float32Array(n),M=new Float32Array(n),idx=[];
+  for(let j=0,k=0;j<=nz;j++)for(let i=0;i<=nx;i++,k++){const x=X0+W*i/nx,z=Z0+H*j/nz;pos[k*3]=x;pos[k*3+2]=z;pos[k*3+1]=-1;nor[k*3+1]=1;uv[k*2]=x/520+.5;uv[k*2+1]=.5-z/520;R[k]=wxNoise(x,z);
+    const ed=Math.min(x-X0,X0+W-x,z-Z0,Z0+H-z),hs=Math.max(Math.abs(x)-11.2,Math.abs(z)-8.2);M[k]=THREE.MathUtils.smoothstep(ed,0,6)*THREE.MathUtils.smoothstep(lakeK(x,z),1.05,1.17)*THREE.MathUtils.smoothstep(hs,-.3,.5);
+    if(i<nx&&j<nz){const a=k,b=k+nx+1;idx.push(a,b,a+1,a+1,b,b+1);}}
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(idx);
+  const m=std(0xffffff,{map:OUT.ground.material.map,roughness:1});m.onBeforeCompile=OUT.ground.material.onBeforeCompile;m.customProgramCacheKey=()=>'groundVar';Object.assign(m.defines,{WX_SURF:'',WX_GROUND:'',WX_LAYER:''});
+  const mesh=new THREE.Mesh(g,m);mesh.position.y=GY;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);OUT.snowL=mesh;
+  return {last:-1,set(v){mesh.visible=v>.02;if(!mesh.visible||Math.abs(v-this.last)<.006)return;this.last=v;for(let k=0;k<n;k++)pos[k*3+1]=(v*1.6-R[k])*.105-(1-M[k])*.35;g.attributes.position.needsUpdate=true;}};})();
 function lakeAt(a,k){const P=OUT.pond,r=P.R(a)*k;return V3(P.c.x+Math.cos(a)*P.r[0]*r,0,P.c.z+Math.sin(a)*P.r[1]*r);}
 function lakeAngle(x,z){const P=OUT.pond;return Math.atan2((z-P.c.z)/P.r[1],(x-P.c.x)/P.r[0]);}
 function yardFree(x,z,rad){
@@ -1417,7 +1491,7 @@ function dinoRecolor(m,rc){
 const DINO_SHADOW=new THREE.MeshBasicMaterial({color:0x2a3a1c,transparent:true,opacity:.3,depthWrite:false,
   stencilWrite:true,stencilRef:0,stencilFunc:THREE.EqualStencilFunc,stencilZPass:THREE.IncrementStencilOp});
 const DINO_AO=new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,opacity:.55,color:0x31401f});
-DINO_SHADOW.onBeforeCompile=sh=>{sh.uniforms.uL={value:V3().subVectors(sun.target.position,sun.position).normalize()};sh.uniforms.uY={value:GY+.03};DINO_SHADOW.userData.sh=sh;
+DINO_SHADOW.onBeforeCompile=sh=>{sh.uniforms.uL={value:V3().subVectors(sun.target.position,sun.position).normalize()};sh.uniforms.uY=WXU.yDino;DINO_SHADOW.userData.sh=sh;
   sh.vertexShader='uniform vec3 uL;uniform float uY;\n'+sh.vertexShader.replace('#include <project_vertex>',
     'vec4 wp=modelMatrix*vec4(transformed,1.0);wp.xyz-=uL*((wp.y-uY)/uL.y);wp.y=uY;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;');};
 // 一种模型算一次蒙皮权重，几只同种恐龙共用这份几何体
@@ -1842,7 +1916,7 @@ function startMeteor(){const M=WILD.meteorMesh,dir0=V3(rand(-.6,.6),rand(.45,.8)
   const P=camera.position.clone().addScaledVector(dir0,90);const right=V3().setFromMatrixColumn(camera.matrixWorld,0);const d=right.multiplyScalar(Math.random()<.5?1:-1).addScaledVector(V3(0,-1,0),.55).normalize();
   WILD.sky.meteor={P,d,t:0,len:rand(8,13)};M.visible=true;}
 function skyTick(dt){const S=WILD.sky;
-  if(WILD.prevKind==='rain'&&WX.kind!=='rain'&&nightT<.3&&!S.rainT&&Math.random()<.7)startRainbow(Math.random()<.25);WILD.prevKind=WX.kind;
+  if(WILD.prevKind==='rain'&&WX.kind!=='rain'&&WX.kind!=='snow'&&nightT<.3&&!S.rainT&&Math.random()<.7)startRainbow(Math.random()<.25);WILD.prevKind=WX.kind;
   if(S.rainT>0){S.rainT-=dt;S.rain=damp(S.rain,S.rainT>25?1:0,.4,dt);if(S.rainT<=0){S.rainT=0;}}else S.rain=damp(S.rain,0,.6,dt);
   if(S.rain>.003)placeRainbow();WILD.rb.forEach((m,i)=>{m.material.uniforms.uA.value=S.rain*(1-nightT)*(1-WX.dim*.5);if(S.rain<.003&&!S.rainT)m.visible=false;});
   if(!S.meteor){if(nightT>.85&&WX.dim<.3){S.meteorT-=dt;if(S.meteorT<=0){S.meteorT=isShower()?rand(12,45):rand(150,420);startMeteor();}}}
@@ -2437,7 +2511,7 @@ function petData(p){return {name:p.name,sp:p.species,vi:VARIANTS[p.species].inde
   likes:p.likes,hates:p.hates,affection:+p.affection.toFixed(1),pats:p.pats,treats:p.treats,needs:{hunger:+p.needs.hunger.toFixed(1),energy:+p.needs.energy.toFixed(1),joy:+p.needs.joy.toFixed(1)},firsts:p.firsts||{}};}
 function applyPetData(p,d,sameDay){Object.assign(p,{sex:d.sex,age:d.age,birthday:d.birthday,weight:d.weight,likes:d.likes||p.likes,hates:d.hates||p.hates,affection:d.affection??p.affection,firsts:d.firsts||{}});
   if(sameDay){p.pats=d.pats||0;p.treats=d.treats||0;}if(d.needs)Object.assign(p.needs,d.needs);}
-function saveData(){FLAGS.patDay=todayKey();return {v:1,t:Date.now(),patCount,pets:pets.map(petData),rel:REL,diary:DIARY,flags:FLAGS,dex:DEX,dv:3,decor:decorData(),wx:typeof WX!=='undefined'?{kind:WX.kind,until:WX.until,snow:WX.snow}:null};}
+function saveData(){FLAGS.patDay=todayKey();return {v:1,t:Date.now(),patCount,pets:pets.map(petData),rel:REL,diary:DIARY,flags:FLAGS,dex:DEX,dv:3,decor:decorData(),wx:typeof WX!=='undefined'?{kind:WX.kind,until:WX.until,snow:+WX.snow.toFixed(3),wet:+WX.wet.toFixed(3),pud:+WX.pud.toFixed(3)}:null};}
 function saveGame(beacon){let data;try{data=saveData();localStorage.setItem(SAVE_KEY,JSON.stringify(data));}catch(e){console.warn('存档失败',e);return;}
   if(!SYNC.online||SYNC.role!=='leader')return;const url=`/api/save?id=${SYNC.id}`,body=JSON.stringify(data);
   if(beacon&&navigator.sendBeacon){navigator.sendBeacon(url,new Blob([body],{type:'application/json'}));return;}
@@ -2457,6 +2531,7 @@ async function applyRemote(sv){
   for(const [k,v] of Object.entries(sv.dex||{})){const o=DEX[k];if(!o||v.t<o.t)DEX[k]={...v,n:Math.max(v.n||1,o?.n||1)};else o.n=Math.max(o.n||1,v.n||1);}
   if(Array.isArray(sv.decor)&&sv.dv>=3&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
   if(typeof sv.patCount==='number'&&sv.flags?.patDay===todayKey()){patCount=sv.patCount;patEl.textContent=patCount;}
+  if(sv.wx)for(const k of ['snow','wet','pud'])if(typeof sv.wx[k]==='number'&&Math.abs(sv.wx[k]-WX[k])>.1)WX[k]=sv.wx[k];
   if(!wxManual()&&!WX.real&&sv.wx&&sv.wx.kind&&sv.wx.kind!==WX.kind){setWeather(sv.wx.kind,true);WX.until=sv.wx.until;}
   try{if(BOOK.open)renderBook();}catch(e){}refreshCards();}
 // 每 5 秒心跳：问谁是主；我是跟随者就把主的新存档拿过来
@@ -2974,7 +3049,7 @@ class Pet{
     const T=this.outT||0,urgent=n.energy<12||n.hunger<15;
     if(urgent||(T>20&&(n.energy<25*tr.sleepy||n.hunger<30*tr.greedy))||T>(this.outMax||120)*(night&&!FIRE.on?.45:1))return this.goHome();
     if(this.fetchBall&&!this.fetchBall.dead){const b=this.fetchBall;this.fetchBall=null;return this.chase(b);}
-    const dayDry=dryDay()&&nightT<.35,tp=tr.playful||1;const W=[['agility',yardItem('course')&&dayDry&&!pets.some(q=>q!==this&&q.ag&&q.ag.i<6)?(this.isDog?1.3:this.isCat?.4:.9)*tp:0],['picnic',yardItem('picnic')&&dayDry?1.2:0],['fire',FIRE.on?5:0],['sand',yardItem('course')&&dryDay()&&!(this.voice==='bunny')?.6:0],['raid',this.voice==='bunny'&&yardItem('garden')&&growthOf('carrot')>.3?1.1:0],['wander',2.4],['sit',1],['loaf',.8],['dig',this.isDog&&WX.snow<.5?.9:0],['roll',(this.isDog?.8:.3)*(WX.snow>.3?3:1)],['swim',WX.kind==='rain'?0:this.isDog&&this.swimCD<=0?1.8*tr.playful:0],['home',(this.outT||0)>30?.25:0]];
+    const dayDry=dryDay()&&nightT<.35,tp=tr.playful||1;const W=[['agility',yardItem('course')&&dayDry&&!pets.some(q=>q!==this&&q.ag&&q.ag.i<6)?(this.isDog?1.3:this.isCat?.4:.9)*tp:0],['picnic',yardItem('picnic')&&dayDry?1.2:0],['fire',FIRE.on?5:0],['sand',yardItem('course')&&dryDay()&&!(this.voice==='bunny')?.6:0],['raid',this.voice==='bunny'&&yardItem('garden')&&growthOf('carrot')>.3?1.1:0],['wander',2.4],['sit',1],['loaf',.8],['dig',this.isDog&&WX.snow<.5?.9:0],['roll',(this.isDog?.8:.3)*(WX.snow>.3?3:1)],['swim',WX.snow>.3?0:(WX.kind==='rain'?0:this.isDog&&this.swimCD<=0?1.8*tr.playful:0)],['home',(this.outT||0)>30?.25:0]];
     let r=Math.random()*W.reduce((a,w)=>a+w[1],0),c='wander';for(const [k,w] of W){r-=w;if(r<=0){c=k;break;}}
     switch(c){
       case 'sit':return this.setState('sit',rand(3,7));
@@ -3589,7 +3664,9 @@ function addCard(p){
   petListEl.appendChild(el);p.card=el;p.cardSt=el.querySelector('.st');p.bars=[...el.querySelectorAll('.bar u')];
 }
 function stateText(p){let s=ST[p.state]||p.state;if(p.surface&&!p.busy())s+=` · 在${p.surface.name}`;else if(p.swimming)s+=' · 在湖里';else if(p.out)s+=' · 在院子里';if(p.needs.hunger<22)s+=' · 饿了';return s;}
-function refreshCards(){for(const p of pets){p.cardSt.textContent=stateText(p);const n=p.needs;[n.hunger,n.energy,n.joy].forEach((v,i)=>p.bars[i].style.width=v.toFixed(0)+'%');p.card.classList.toggle('sel',p===selected);}const shown=pets.filter(p=>!p.hidden).length;petCountEl.textContent=shown===pets.length?`${pets.length} / ${MAX_PETS}`:`显示 ${shown} / 共 ${pets.length}`;$('sideTabN').textContent=pets.length;}
+/* 内容没变就不碰 DOM：同样的字再写一遍，浏览器照样重排一次 */
+function setTxt(el,t){t=String(t);if(el._t!==t){el._t=t;el.textContent=t;}}
+function refreshCards(){for(const p of pets){setTxt(p.cardSt,stateText(p));const n=p.needs;[n.hunger,n.energy,n.joy].forEach((v,i)=>{const b=p.bars[i],w=v.toFixed(0);if(b._w!==w){b._w=w;b.style.width=w+'%';}});const on=p===selected;if(p.cardOn!==on){p.cardOn=on;p.card.classList.toggle('sel',on);}}const shown=pets.filter(p=>!p.hidden).length;setTxt(petCountEl,shown===pets.length?`${pets.length} / ${MAX_PETS}`:`显示 ${shown} / 共 ${pets.length}`);setTxt($('sideTabN'),pets.length);}
 setInterval(refreshCards,300);
 function selectPet(p,focus){selected=p;follow=!!(p&&focus);focusT=follow?1.6:0;if(p&&focus)p.card.scrollIntoView({block:'nearest',behavior:'smooth'});refreshCards();}
 function setHover(p){if(hovered===p)return;if(hovered){hovered.hovered=false;hovered.setGlow(false);}hovered=p;if(p){p.hovered=true;p.setGlow(true);}setCursor();}
@@ -3622,14 +3699,22 @@ function todLabel(t){return t<5.5?'🌙 深夜':t<8?'🌅 清晨':t<11?'☀️ �
 /* ---------- 天气：晴 / 多云 / 雨（冬天是雪）；隔 6~18 分钟换一次，网页版可以按 W 换 ---------- */
 const WX_LABEL={clear:['☀️','晴天'],cloudy:['⛅','多云'],rain:['🌧️','下雨'],snow:['❄️','下雪']};
 const isWinter=()=>[11,0,1].includes(new Date().getMonth());
-const WX={kind:'clear',until:0,snow:0,p:0,dim:0,real:null,inten:1};
+const WX={kind:'clear',until:0,snow:0,wet:0,pud:0,p:0,dim:0,real:null,inten:1};
 /* 手动天气存在 FLAGS.wxSet={on,kind,k}（k=大小 0~1），跟存档同步，网页和壁纸一致；on 为假就跟随实时 */
 const wxManual=()=>{const c=FLAGS.wxSet;return c&&c.on&&WX_LABEL[c.kind]?c:null;};
-if(SAVE?.wx&&SAVE.wx.until>Date.now()){WX.kind=SAVE.wx.kind;WX.until=SAVE.wx.until;WX.snow=SAVE.wx.snow||0;}else setWeather('clear',true);/* 先晴着，等实时天气回来再换 */
+/* 地面跟着天气慢慢变（s = 过了多少真实秒）：雪约 5 分钟盖满、之后继续变厚；雨先打湿草地，湿透后才慢慢积出水坑；停了再慢慢化、慢慢干 */
+function wxGround(s,kind,p){const sun=kind==='clear'?1:.5,R=kind==='rain'?p:0,S=kind==='snow'?p:0;
+  const melt=S?0:Math.min(WX.snow,s*(R?R/150:sun/900));WX.snow=clamp(WX.snow+s*S/420-melt,0,1);
+  WX.wet=clamp(WX.wet+(R?s*R/70:melt>0||WX.snow>.05?(.7-WX.wet)*Math.min(1,s/60):-s*sun/420),0,1);
+  WX.pud=clamp(WX.pud+(R?Math.max(0,s-Math.max(0,.75-WX.wet)*70)*(WX.wet>.7?1:0)*R/260:-s*sun/540),0,1);}
+if(SAVE?.wx){const w=SAVE.wx;WX.snow=w.snow||0;WX.wet=w.wet||0;WX.pud=w.pud||0;const gone=clamp((Date.now()-(SAVE.t||0))/1000,0,86400);if(gone>5)wxGround(gone,w.until>Date.now()?w.kind:'cloudy',.6);}
+if(SAVE?.wx&&SAVE.wx.until>Date.now()){WX.kind=SAVE.wx.kind;WX.until=SAVE.wx.until;}else setWeather('clear',true);/* 先晴着，等实时天气回来再换 */
 /* 实时天气：本地服务每 15 分钟查一次杭州的真实天气（Open-Meteo），页面 5 分钟问一次；查不到就退回随机天气 */
 async function fetchRealWeather(first){if(SYNC.off&&!first)return;
   try{const r=await fetch('/api/weather',{cache:'no-store'});if(!r.ok)return;const w=await r.json();if(!w.ok||!WX_LABEL[w.kind])return;
     WX.real=w;WX.inten=w.kind==='rain'||w.kind==='snow'?(w.inten||1):1;
+    /* 打开页面时外面已经在下了：地上直接就是下了一阵的样子，不从头来 */
+    if(first&&!wxManual()){if(w.kind==='rain'){WX.wet=Math.max(WX.wet,.9);WX.pud=Math.max(WX.pud,.5);}if(w.kind==='snow')WX.snow=Math.max(WX.snow,.5);}
     if(wxManual()){updWxButton();return;}/* 手动天气优先，实时数据只更新面板上的显示 */
     WX.until=Date.now()+20*60000;if(w.kind!==WX.kind)setWeather(w.kind,!!first,true);else updWxButton();}catch(e){}}
 function updWxButton(){const k=WX.kind,r=WX.real,m=wxManual(),ic={clear:'sun',cloudy:'cloud',rain:'rain',snow:'snow'}[k];setIcon($('wxIc'),k==='clear'&&night?'moon':ic);
@@ -3654,15 +3739,18 @@ const WX_ORDER=['','clear','cloudy','rain','snow'];
 function cycleWeather(){const m=wxManual(),k=WX_ORDER[(WX_ORDER.indexOf(m?m.kind:'')+1)%WX_ORDER.length];setWxManual(k);if(!k)toast('🌤️ 天气回到实时');}
 // 雨丝 / 雪花：围着镜头目标的一大块空间循环下落；屋子上方当作有屋顶，不往屋里落
 const PRECIP_N=6500,precipBox={w:110,h:34};
-const rainGeo=new THREE.BufferGeometry(),rainPos=new Float32Array(PRECIP_N*6);rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
-const rainMesh=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xc4d8ea,transparent:true,opacity:0,depthWrite:false}));rainMesh.frustumCulled=false;scene.add(rainMesh);
+/* 位置全在显卡上算：每滴只存一个固定的种子，CPU 每帧只给几个数（以前每帧搬 6500 个点，慢 CPU 一下雨就吃满） */
+const PRECIP_U={uC:{value:V3()},uFall:{value:0},uSway:{value:0}};
+const precipMat=(m,rain)=>{m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,PRECIP_U);sh.vertexShader=(rain?'attribute float aE;':'')+'uniform vec3 uC;uniform float uFall,uSway;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+  const float PW=${precipBox.w.toFixed(1)},PH=${precipBox.h.toFixed(1)};float pf=position.y*PH-uFall,pc=floor(pf/PH);vec2 pq=position.xz*PW+fract(sin(vec2(pc*12.9+position.x*78.2,pc*7.3+position.z*39.4))*43758.5)*PW;
+  pq=uC.xz+mod(pq-uC.xz+PW*.5,PW)-PW*.5;vec3 transformed=vec3(pq.x,${GY.toFixed(3)}+pf-pc*PH,pq.y);if(abs(pq.x)<11.6&&abs(pq.y)<8.6)transformed.y=-900.;
+  ${rain?'transformed+=vec3(.18,.9,.1)*aE;':'transformed.xz+=vec2(sin(uSway*.7+position.x*90.),cos(uSway*.5+position.z*90.))*.4;'}`);};m.customProgramCacheKey=()=>'precip'+rain;return m;};
+const _ps=Float32Array.from({length:PRECIP_N*3},()=>Math.random());
+const rainGeo=new THREE.BufferGeometry();{const a=new Float32Array(PRECIP_N*6),e=new Float32Array(PRECIP_N*2);for(let i=0;i<PRECIP_N;i++){for(let j=0;j<6;j++)a[i*6+j]=_ps[i*3+j%3];e[i*2+1]=1;}rainGeo.setAttribute('position',new THREE.BufferAttribute(a,3));rainGeo.setAttribute('aE',new THREE.BufferAttribute(e,1));}
+const rainMesh=new THREE.LineSegments(rainGeo,precipMat(new THREE.LineBasicMaterial({color:0xc4d8ea,transparent:true,opacity:0,depthWrite:false}),true));rainMesh.frustumCulled=false;scene.add(rainMesh);
 const snowTex=canvasTex(64,64,g=>{const gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.5,'rgba(255,255,255,.8)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);});
-const snowGeo=new THREE.BufferGeometry(),snowPos=new Float32Array(PRECIP_N*3);snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
-const snowMesh=new THREE.Points(snowGeo,new THREE.PointsMaterial({map:snowTex,size:.5,transparent:true,opacity:0,depthWrite:false,color:0xffffff}));snowMesh.frustumCulled=false;scene.add(snowMesh);
-const precipSeed=new Float32Array(PRECIP_N*3);
-function precipSpot(i,c,top){let x,z;do{x=c.x+rand(-precipBox.w/2,precipBox.w/2);z=c.z+rand(-precipBox.w/2,precipBox.w/2);}while(x>-11.6&&x<11.6&&z>-8.6&&z<8.6);
-  precipSeed[i*3]=x;precipSeed[i*3+1]=top?GY+precipBox.h:rand(GY,GY+precipBox.h);precipSeed[i*3+2]=z;}
-{const c=V3();for(let i=0;i<PRECIP_N;i++)precipSpot(i,c,false);}
+const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(_ps,3));
+const snowMesh=new THREE.Points(snowGeo,precipMat(new THREE.PointsMaterial({map:snowTex,size:.5,transparent:true,opacity:0,depthWrite:false,color:0xffffff}),false));snowMesh.frustumCulled=false;scene.add(snowMesh);
 function sunDirAt(t){// 返回"指向太阳"的单位向量
   const rise=6.6,set=18.2,u=(t-rise)/(set-rise);
   if(u<=0||u>=1)return V3(-.35,.85,.4).normalize();// 夜里：月亮挂在左前方高处
@@ -3690,28 +3778,22 @@ function updSky(dt){
   wxFollow(false);
   const wet=WX.kind==='rain'||WX.kind==='snow';WX.p=damp(WX.p,wet?wxAmount():0,.6,dt);
   {const m=wxManual();WX.dim=damp(WX.dim,m&&m.kind==='cloudy'?lerp(.2,.7,m.k):{clear:0,cloudy:.45,rain:.75,snow:.45}[WX.kind],.5,dt);}
-  WX.snow=clamp(WX.snow+(WX.kind==='snow'?dt/80*WX.p:-dt/300),0,1);
+  /* 按真实时间算：帧率低、页面切到后台再回来，积雪和水坑都接得上 */
+  {const n=performance.now(),s=Math.min((n-(WX.gT||n))/1000,3600);WX.gT=n;if(s>0)wxGround(s,WX.kind,s>5?wxAmount():WX.p);
+    const a=WXU.uWx.value;a[0]=WX.snow;a[1]=WX.wet*(1-WX.snow*.5);a[2]=smooth(0,1,WX.pud);a[3]=n/1000%1000;WXU.uWr.value[0]=WX.kind==='rain'?WX.p:0;SNOWL.set(WX.snow);
+    const up=Math.max(0,WX.snow*1.6-.35)*.105;WXU.yTree.value=GY+.025+up;WXU.yDino.value=GY+.03+up;OUT.treeFoot.position.y=OUT.foot2.position.y=up;}
   if(WX.snow>.6&&FLAGS.snowDay!==todayKey()){FLAGS.snowDay=todayKey();diary('院子被雪盖白了，狗狗们在雪地里打滚。','weather');autoPhoto('第一场雪');}
   updSun();applyLight(k,du*(1-WX.dim*.7),WX.dim,SUN.elK);
   scene.fog.color.copy(FOG_DAY).lerp(FOG_DUSK,du*(1-k*.6)*(1-WX.dim*.6)).lerp(FOG_CLOUD,WX.dim*(1-k)).lerp(FOG_NIGHT,k);
   SUNBEAM.on=k<.2&&WX.dim<.5&&SUN.el>THREE.MathUtils.degToRad(10);
   $('bgDusk').style.opacity=(du*(1-k*.6)*(1-WX.dim*.6)).toFixed(3);$('bgCloud').style.opacity=(WX.dim*(1-k)).toFixed(3);$('bgNight').style.opacity=k.toFixed(3);
-  $('chipTime').textContent=todLabel(tod);
-  // 积雪：草地、树冠慢慢变白
-  if(OUT.ground){const sn=WX.snow;OUT.ground.material.emissive.setRGB(1,1,1);OUT.ground.material.emissiveIntensity=sn*.55;OUT.ground.material.color.setRGB(1-sn*.15,1-sn*.1,1-sn*.05);
-    for(const m of OUT.treeMats||[]){m.emissive.setRGB(1,1,1);m.emissiveIntensity=sn*.28;}}
+  setTxt($('chipTime'),todLabel(tod));
   // 雨雪粒子
   const rainK=WX.kind==='rain'?WX.p:0,snowK=WX.kind==='snow'?WX.p:0,c=controls.target;
   rainMesh.visible=rainK>.01;snowMesh.visible=snowK>.01||(WX.kind!=='snow'&&WX.p>.01&&snowMesh.material.opacity>.01);
   /* 雨雪大小：主要靠数量，小雨是稀稀拉拉几丝，不是一大片淡淡的 */
   rainMesh.material.opacity=.42*Math.min(1,rainK*2);snowMesh.material.opacity=.9*Math.min(1,snowK*2);const pn=Math.round(PRECIP_N*Math.pow(clamp(Math.max(rainK,snowK),.05,1),snowK>0?1:1.5));rainGeo.setDrawRange(0,pn*2);snowGeo.setDrawRange(0,pn);
-  if(rainMesh.visible||snowMesh.visible){const vy=rainMesh.visible?34:2.6,t=performance.now()/1000;
-    for(let i=0;i<pn;i++){let x=precipSeed[i*3],y=precipSeed[i*3+1]-vy*dt,z=precipSeed[i*3+2];
-      if(y<GY||Math.abs(x-c.x)>precipBox.w/2+4||Math.abs(z-c.z)>precipBox.w/2+4){precipSpot(i,c,true);x=precipSeed[i*3];y=precipSeed[i*3+1];z=precipSeed[i*3+2];}
-      else precipSeed[i*3+1]=y;
-      if(rainMesh.visible){const j=i*6;rainPos[j]=x;rainPos[j+1]=y;rainPos[j+2]=z;rainPos[j+3]=x+.18;rainPos[j+4]=y+.9;rainPos[j+5]=z+.1;}
-      if(snowMesh.visible){const sx=Math.sin(t*.7+i)*.4,sz=Math.cos(t*.5+i*1.3)*.4;snowPos[i*3]=x+sx;snowPos[i*3+1]=y;snowPos[i*3+2]=z+sz;}}
-    if(rainMesh.visible)rainGeo.attributes.position.needsUpdate=true;if(snowMesh.visible)snowGeo.attributes.position.needsUpdate=true;}
+  if(rainMesh.visible||snowMesh.visible){PRECIP_U.uC.value.copy(c);PRECIP_U.uFall.value=(PRECIP_U.uFall.value+(rainMesh.visible?34:2.6)*dt)%68000;PRECIP_U.uSway.value=performance.now()/1000%6283;}
   // 雨点打在湖面上
   if(rainK>.3&&OUT.pond&&Math.random()<dt*40*rainK){const P=lakeAt(rand(0,6.28),Math.sqrt(Math.random())*.95);WSIM.drop(P.x,P.z,rand(.02,.04),.1);}
 }
@@ -3868,6 +3950,7 @@ addEventListener('pointerdown',e=>{if($('settings').classList.contains('show')&&
 {const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info'),raw=String(gl.getParameter(x?x.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||''),m=raw.match(/^ANGLE \([^,]*,\s*(.+?)(?:,[^,]*)?\)$/),
   nm=(m?m[1]:raw).replace(/^ANGLE Metal Renderer:\s*/,'').replace(/\s*\(0x[0-9a-f]+\)/i,'').replace(/\s*Direct3D.*$/i,'').trim(),el=$('gpuInfo');
   const soft=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(raw),igpu=/intel.*(hd|uhd|iris)|radeon(\(tm\))? graphics|vega \d+ graphics/i.test(raw);
+  if(soft&&!WP)setTimeout(()=>toast('⚠️ 浏览器没用上显卡，全靠 CPU 在画，所以会很卡。去浏览器设置里打开「使用硬件加速」，再重启浏览器'),6000);
   el.textContent='显卡：'+(nm||'未知')+(soft?'。浏览器没用上显卡，全靠 CPU 在画，请在浏览器设置里打开「使用硬件加速」再重启浏览器':igpu?'（核显）。电脑如果还有独立显卡，在系统的显示 / 图形设置里把浏览器设成「高性能」会快很多':'');}
 setInterval(()=>{if($('settings').classList.contains('show'))$('fpsNow').textContent=Math.round(QUALITY.fps);},500);
 // 天气面板
@@ -4119,12 +4202,15 @@ function groundFix(){
   // 刚换姿势的（起身/趴下过渡中）每帧优先测，最多 3 只；其余轮流测
   const busy=pets.filter(q=>!q.hidden&&q.stateT<1.2);const bq=busy.length?busy[_gfI%busy.length]:null;if(bq)groundFixOne(bq,4000);
   const p=pets[_gfI++%n];if(p!==bq)groundFixOne(p,1500);}
+/* 每次把整只的几千个顶点都蒙皮一遍太费 CPU：隔一阵全身扫一遍，记下最低的那几十个点，平时只算这几十个。长毛的毛层跟身体同一份顶点，不重复算 */
 function groundFixOne(p,N=2500){
   if(p.hidden||p.swimming||['held','fall','jump'].includes(p.state)){p.liftT=0;return;}
-  let mn=1e9;p.root.updateMatrixWorld(true);
-  p.root.traverse(o=>{if(!o.isSkinnedMesh||!o.visible)return;const cnt=o.geometry.attributes.position.count,st=Math.max(1,Math.floor(cnt/N));
-    for(let i=0;i<cnt;i+=st){o.getVertexPosition(i,_gfV);_gfV.applyMatrix4(o.matrixWorld);if(_gfV.y<mn)mn=_gfV.y;}});
-  if(mn>1e8)return;const low=mn-p.pos.y;// 已含当前 lift
+  let mn=1e9;p.root.updateMatrixWorld(true);const now=performance.now(),full=p.gfS!==p.state||now>(p.gfT||0);if(full){p.gfS=p.state;p.gfT=now+(p.stateT<1.2?200:1200);}
+  p.root.traverse(o=>{if(!o.isSkinnedMesh||!o.visible||o.userData.shell!=null)return;const cnt=o.geometry.attributes.position.count,yAt=i=>{o.getVertexPosition(i,_gfV);return _gfV.applyMatrix4(o.matrixWorld).y;};
+    if(!full&&o.userData.gfL&&o.userData.gfN===cnt){for(const i of o.userData.gfL){const y=yAt(i);if(y<mn)mn=y;}return;}
+    const st=Math.max(1,Math.floor(cnt/N)),ys=[];let m=1e9;for(let i=0;i<cnt;i+=st){const y=yAt(i);ys.push(y);if(y<m)m=y;}
+    const l=[];for(let j=0;j<ys.length&&l.length<90;j++)if(ys[j]<m+.05)l.push(j*st);o.userData.gfL=l;o.userData.gfN=cnt;if(m<mn)mn=m;});
+  if(mn>1e8)return;const low=mn-p.pos.y;
   p.liftT=clamp((p.lift||0)-low+(p.stateT<1.2?.02:.004),0,.45);
 }
 function separate(){
@@ -4311,7 +4397,7 @@ function applyRes(r,save){if(!RES_PRESETS[r])r='full';QUALITY.res=r;renderer.set
   if(save){FLAGS.res=r;try{saveGame();}catch(e){}}}
 // 极致画质：院子里加一片密的草丛（实例化，跟树一样随风轻摆）
 function buildDenseGrass(){if(OUT.denseGrass)return;const bladeG=new THREE.ConeGeometry(.035,.4,3);bladeG.translate(0,.2,0);{const nm=bladeG.attributes.normal;for(let i=0;i<nm.count;i++)nm.setXYZ(i,0,1,0);}/* 法线朝上：草叶跟草地一样受光，不会一根根发黑 */
-  const N=7000,mat=std(0xa6d488,{roughness:1}),im=new THREE.InstancedMesh(bladeG,mat,N),d=new THREE.Object3D(),c=new THREE.Color();let n=0;
+  const N=7000,mat=std(0xa6d488,{roughness:1});mat.defines.WX_SURF='';const im=new THREE.InstancedMesh(bladeG,mat,N),d=new THREE.Object3D(),c=new THREE.Color();let n=0;
   for(let t=0;t<60000&&n<N;t++){const x=rand(-30,46),z=rand(-14,30);if(x>HOUSE.x0-1&&x<HOUSE.x1+1&&z>HOUSE.z0-1&&z<HOUSE.z1+1.4)continue;if(lakeK(x,z)<1.12)continue;if(toCamD(x,z)>48)continue;
     const cl=Math.sin(x*.21)*Math.cos(z*.17)+Math.sin(x*.05+z*.07);if(cl<-.2&&Math.random()<.7)continue;
     for(let b=0;b<4&&n<N;b++){d.position.set(x+rand(-.2,.2),GY,z+rand(-.2,.2));d.rotation.set(rand(-.3,.3),rand(0,6.28),rand(-.3,.3));d.scale.setScalar(rand(.6,1.3));d.updateMatrix();im.setMatrixAt(n,d.matrix);
@@ -4328,6 +4414,8 @@ function buildDenseGrass(){if(OUT.denseGrass)return;const bladeG=new THREE.ConeG
   applyRes(RES_PRESETS[r]?r:'full');applyQuality(Q_PRESETS[q]?q:'high');}
 function tick(){
   requestAnimationFrame(tick);
+  /* 流畅档最多 30 帧：慢 CPU 不会被跑满。拖视角、拎东西的时候放开，手感不打折 */
+  if(QUALITY.p.cap&&!camDrag&&!holding&&!holdingDuck&&!DECOR.drag){const n=performance.now();if(n<QUALITY.next-4)return;QUALITY.next=Math.max(n,(QUALITY.next||0)+1000/QUALITY.p.cap);}
   {const now=performance.now(),raw=now-QUALITY.lastT;QUALITY.lastT=now;if(raw>0&&raw<1000)QUALITY.fps=QUALITY.fps*.95+(1000/raw)*.05;
     QUALITY.frame++;if(QUALITY.p.shadowEvery>1&&QUALITY.frame%QUALITY.p.shadowEvery===0)renderer.shadowMap.needsUpdate=true;}
   const dt=Math.min(clock.getDelta(),.05);T+=dt;
@@ -4370,7 +4458,7 @@ if(WP){
 }
 /* 快进宠物（测试用，不渲染） */
 function simPets(dt,t){updYard(dt,t);for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
-window.__cafe={LOD,lodSt:()=>lodSt,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={LOD,lodSt:()=>lodSt,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,wxGround,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>

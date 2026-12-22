@@ -69,3 +69,6 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 - 去某个点位待着用 `goSpot(pos,face,after,dur)`，围坐点在 `SEATS`。篝火 `FIRE`：天黑且没下雨雪才点。
 - `sun.shadow.camera` 扩到 ±42/±35，`SUN_EXT` 和贴图大小（5120/2560）一起改的，三处要同步。
 - 院子范围 `YARD` 扩大了，但 z<-9 只在 x>17 开放，屋后还是恐龙的地盘。
+- **雨雪留痕**：`WX.snow / wet / pud`（0~1）由 `wxGround(秒,天气,大小)` 按真实时间推进并进存档；着色器共用 `WXU`（必须是类型数组，three 克隆 uniforms 时才不会断开引用）。材质加 `defines.WX_SURF` 就会落雪、淋湿，新做的室外物件调 `wxSurf(root)`；草地另有 `WX_GROUND`，有厚度的雪层是 `SNOWL`（高度在 JS 里按同一张噪声图算）。湖面结冰和雨圈在水面着色器的 `wxPond`。屋子范围内按世界坐标排除。看效果：`__cafe.FLAGS.wxSet={on:true,kind:'snow',k:1}` 后直接改 `__cafe.WX.snow`。
+- 雨丝雪花的位置全在顶点着色器里算（`PRECIP_U`），别再改回 CPU 逐点更新。
+- **流畅档 `cap:30`**：最多 30 帧，拖视角 / 拎东西时放开；`groundFixOne` 平时只算缓存的最低点（`gfL`），隔一阵才全身扫。每帧要写的 DOM 文字用 `setTxt`，没变就不写。
