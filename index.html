@@ -397,7 +397,38 @@ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,stencil:true})
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
+/* 软阴影（PCSS，只有「极致」用）：先在附近找挡光的东西离得多远，越远影子边缘越虚。
+   做法是替换 three 的 PCF 分支；其他画质用 PCFSoft，不受影响。SUN_EXT 要跟 sun.shadow.camera 的范围一致 */
+const SOFT_GLSL=`
+  float ppIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+  vec2 ppVogel(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
+`;
+{const SUN_EXT='vec3(68.,60.,119.)';let ch=THREE.ShaderChunk.shadowmap_pars_fragment;
+  const i0=ch.indexOf('#if defined( SHADOWMAP_TYPE_PCF )'),i1=ch.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'),fn=ch.indexOf('float getShadow(');
+  const z0='float shadow = 1.0;',zi=ch.indexOf(z0,fn);
+  if(i0>0&&i1>i0&&fn>0&&zi>0&&zi<i0){
+    ch=ch.slice(0,i0)+`#if defined( SHADOWMAP_TYPE_PCF )
+      shadow = ppPCSS( shadowMap, shadowCoord.xyz, ppGrad );
+    `+ch.slice(i1);
+    ch=ch.slice(0,zi)+`float shadow = 1.0;
+      #if defined( SHADOWMAP_TYPE_PCF )
+        vec3 ppX = dFdx( shadowCoord.xyz ), ppY = dFdy( shadowCoord.xyz );
+        float ppD = ppX.x * ppY.y - ppX.y * ppY.x;
+        vec2 ppGrad = abs( ppD ) > 1e-12 ? vec2( ppY.y * ppX.z - ppX.y * ppY.z, ppX.x * ppY.z - ppY.x * ppX.z ) / ppD : vec2( 0. );
+        ppGrad = clamp( ppGrad, -4., 4. );
+      #endif`+ch.slice(zi+z0.length);
+    ch=ch.slice(0,fn)+`#if defined( SHADOWMAP_TYPE_PCF )
+      ${SOFT_GLSL}
+      float ppPCSS(sampler2D sm,vec3 c,vec2 g){const vec3 E=${SUN_EXT};float phi=ppIGN(gl_FragCoord.xy)*6.2831853,sum=0.,cnt=0.;
+        for(int i=0;i<22;i++){vec2 o=ppVogel(i,22.,phi)*1.3/E.xy;float z=unpackRGBAToDepth(texture2D(sm,c.xy+o)),r=c.z+dot(g,o);if(z<r-.0006){sum+=r-z;cnt+=1.;}}
+        if(cnt<.5)return 1.;
+        float w=clamp(sum/cnt*E.z*.075,.03,1.3),lit=0.;
+        for(int i=0;i<40;i++){vec2 o=ppVogel(i,40.,phi)*w/E.xy;lit+=step(c.z+dot(g,o)-.0004,unpackRGBAToDepth(texture2D(sm,c.xy+o)));}
+        return lit/40.;}
+    #endif
+    `+ch.slice(fn);
+    THREE.ShaderChunk.shadowmap_pars_fragment=ch;
+  }else console.warn('软阴影：three 的阴影代码结构变了，没替换成功');}renderer.toneMapping=THREE.ACESFilmicToneMapping;
 wrap.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();
@@ -720,8 +751,22 @@ function hillGeo(){const g=new THREE.SphereGeometry(1,28,14,0,Math.PI*2,0,Math.P
 const TRAILS=[-2.27,-2.86,2.79,-1.69,-1.11].map(a=>({sx:Math.sin(a),cz:Math.cos(a)}));
 const trailPt=(i,r,j=0)=>({x:TRAILS[i].sx*r+TRAILS[i].cz*j,z:TRAILS[i].cz*r-TRAILS[i].sx*j});
 function onTrail(x,z,w=10){for(const T of TRAILS){const al=x*T.sx+z*T.cz,pe=Math.abs(x*T.cz-z*T.sx);if(al>50&&pe<w)return true;}return false;}
+/* 树和恐龙的深度图（正交、沿 LIGHT_DIR 看过去）：只有「极致」会渲；恐龙会动，所以每帧更新（恐龙用图层 7 从主场景里挑出来） */
+const TREEMAP={W:110,far:420,rt:null,cam:null,dcam:null,sc:null,mat:null,
+  u:{uTM:{value:null},uTMat:{value:new THREE.Matrix4()},uTOn:{value:0},uTOp:{value:0},uTExt:{value:new THREE.Vector3(220,220,419)}},
+  update(){const T=TREEMAP,L=LIGHT_DIR.value;
+    if(!T.rt){T.rt=new THREE.WebGLRenderTarget(4096,4096,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthTexture:new THREE.DepthTexture(4096,4096,THREE.UnsignedIntType)});
+      T.cam=new THREE.OrthographicCamera(-T.W,T.W,T.W,-T.W,1,T.far);T.sc=new THREE.Scene();const m=T.mat=new THREE.MeshBasicMaterial({colorWrite:false});T.cam.layers.enable(7);T.dcam=T.cam.clone();T.dcam.layers.set(7);
+      for(const src of OUT.treeSrc){const i=new THREE.InstancedMesh(src.geometry,m,src.count);i.instanceMatrix=src.instanceMatrix;i.count=src.count;i.frustumCulled=false;T.sc.add(i);}
+      T.u.uTM.value=T.rt.depthTexture;}
+    T.cam.position.set(0,GY,-14).addScaledVector(L,-T.far/2);T.cam.lookAt(0,GY,-14);T.cam.updateMatrixWorld();T.dcam.position.copy(T.cam.position);T.dcam.quaternion.copy(T.cam.quaternion);
+    const old=renderer.getRenderTarget(),au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(T.rt);renderer.clear();renderer.render(T.sc,T.cam);
+    for(const d of OUT.dinos){d.mesh.layers.enable(7);d.shadowMesh.visible=false;}
+    if(OUT.dinos.length){const ac=renderer.autoClear,om0=scene.overrideMaterial;renderer.autoClear=false;scene.overrideMaterial=T.mat;renderer.render(scene,T.dcam);scene.overrideMaterial=om0;renderer.autoClear=ac;}
+    renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;
+    T.u.uTMat.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(T.cam.projectionMatrix).multiply(T.cam.matrixWorldInverse);}};
 /* 画质档位（见 applyQuality） */
-const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true},
+const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true,soft:true,rays:true},
   high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false},
   mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false},
   low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false}};
@@ -742,13 +787,24 @@ function buildOutdoor(){
   const ground=om(new THREE.CircleGeometry(260,160),std(0xffffff,{map:grassTex,alphaMap:fadeTex,transparent:true,depthWrite:false,roughness:1}),0,GY,0);
   ground.rotation.x=-Math.PI/2;ground.renderOrder=-1;OUT.ground=ground;
   // 草地大块的深浅变化（低频噪声）：有的地方草更绿更深，有的偏黄发亮，不再是一整块平平的绿
-  ground.material.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
+  ground.material.onBeforeCompile=sh=>{Object.assign(sh.uniforms,TREEMAP.u);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec2 vGW;float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+varying vec2 vGW;uniform sampler2D uTM;uniform mat4 uTMat;uniform float uTOn,uTOp;uniform vec3 uTExt;
+float pIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+vec2 pVog(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
+float treeLit(vec3 w){vec3 c=(uTMat*vec4(w,1.)).xyz;if(c.x<.005||c.x>.995||c.y<.005||c.y>.995)return 1.;
+  vec3 a=(uTMat*vec4(1.,0.,0.,0.)).xyz,b=(uTMat*vec4(0.,0.,1.,0.)).xyz;float D=a.x*b.y-a.y*b.x;vec2 g=vec2(b.y*a.z-a.y*b.z,a.x*b.z-b.x*a.z)/D;
+  float phi=pIGN(gl_FragCoord.xy)*6.2831853,sum=0.,cnt=0.;
+  for(int i=0;i<14;i++){vec2 o=pVog(i,14.,phi)*2.4/uTExt.xy;float z=texture2D(uTM,c.xy+o).x,r=c.z+dot(g,o);if(z<r-.0008){sum+=r-z;cnt+=1.;}}
+  if(cnt<.5)return 1.;float w2=clamp(sum/cnt*uTExt.z*.06,.12,2.4),lit=0.;
+  for(int i=0;i<22;i++){vec2 o=pVog(i,22.,phi)*w2/uTExt.xy;lit+=step(c.z+dot(g,o)-.0006,texture2D(uTM,c.xy+o).x);}return lit/22.;}
+float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
 {float a=gn(vGW*.045),b=gn(vGW*.13+7.3),c=gn(vGW*.6+2.1);float m=a*.65+b*.35;
- diffuseColor.rgb*=mix(vec3(.86,.93,.84),vec3(1.06,1.04,.9),smoothstep(.3,.75,m));diffuseColor.rgb*=.96+.08*c;}`);};
+ diffuseColor.rgb*=mix(vec3(.86,.93,.84),vec3(1.06,1.04,.9),smoothstep(.3,.75,m));diffuseColor.rgb*=.96+.08*c;}`)
+      .replace('#include <opaque_fragment>',`#include <opaque_fragment>
+if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.0116),uTOp*(1.-treeLit(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
   ground.material.customProgramCacheKey=()=>'groundVar';
 
   // ---------- 远处山丘 ----------
@@ -786,7 +842,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     sh.vertexShader='uniform vec3 uL;uniform float uY;\n'+sh.vertexShader.replace('#include <project_vertex>',
       'vec4 lp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n lp=instanceMatrix*lp;\n#endif\nvec4 wp=modelMatrix*lp;wp.xyz-=uL*((wp.y-uY)/uL.y);wp.y=uY;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;');};
   tsm.customProgramCacheKey=()=>'treeShadow';OUT.treeShadowMat=tsm;
-  for(const src of [trunks,cones,balls]){const sh=new THREE.InstancedMesh(src.geometry,tsm,src.count);sh.instanceMatrix=src.instanceMatrix;sh.count=src.count;sh.frustumCulled=false;sh.renderOrder=1;scene.add(sh);}
+  for(const src of [trunks,cones,balls]){const sh=new THREE.InstancedMesh(src.geometry,tsm,src.count);sh.instanceMatrix=src.instanceMatrix;sh.count=src.count;sh.frustumCulled=false;sh.renderOrder=1;scene.add(sh);(OUT.treeShadows||(OUT.treeShadows=[])).push(sh);(OUT.treeSrc||(OUT.treeSrc=[])).push(src);}
 
   // ---------- 屋前灌木、小花、踏脚石、路灯 ----------
   const bushM=[std(0x6fb46b,{roughness:1}),std(0x5aa25e,{roughness:1}),std(0x82c27a,{roughness:1})];
@@ -3367,7 +3423,7 @@ const ACTIONS={
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();setMode(b.dataset.mode);}));
 document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();ACTIONS[b.dataset.act]();}));
 // 设置面板
-const Q_DESC={ultra:'在高清基础上加环境光遮蔽（墙角、物体脚下的柔和暗部）、更细的抗锯齿、更清楚的倒影和一片会随风摆的草丛。很吃显卡。',
+const Q_DESC={ultra:'在高清基础上加软阴影（离得越远越虚）、清晨傍晚的光柱、墙角和物体脚下的柔和暗部、更细的抗锯齿、更清楚的倒影和随风摆的草丛。很吃显卡。',
   high:'完整效果：水面倒影、夜里的光晕、清晰阴影。',mid:'倒影隔帧更新，阴影稍软，抗锯齿降一档，基本看不出区别。',low:'不画水面倒影和光晕，阴影降低，最省性能。'};
 const R_DESC={full:'按屏幕原生清晰度渲染，最清楚。',r75:'渲染 75% 的像素，稍微软一点，省不少显卡。',r50:'渲染一半像素，画面会糊一些，最省。'};
 function updSettingsUI(){$('qDesc').textContent=Q_DESC[QUALITY.level];$('rDesc').textContent=R_DESC[QUALITY.res];
@@ -3675,9 +3731,9 @@ const POST=(()=>{
     fragmentShader:`uniform sampler2D tD;uniform float uTh;varying vec2 vUv;void main(){vec4 c=texture2D(tD,vUv);float l=dot(c.rgb,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c.rgb*smoothstep(uTh,uTh*1.8,l),1.);}`,depthTest:false,depthWrite:false,toneMapped:false});
   const blur=new THREE.ShaderMaterial({uniforms:{tD:{value:null},uDir:{value:new THREE.Vector2()}},vertexShader:VS,
     fragmentShader:`uniform sampler2D tD;uniform vec2 uDir;varying vec2 vUv;${GAUSS}void main(){vec4 c=texture2D(tD,vUv)*W[0];for(int i=1;i<5;i++){vec2 o=uDir*float(i);c+=(texture2D(tD,vUv+o)+texture2D(tD,vUv-o))*W[i];}gl_FragColor=c;}`,depthTest:false,depthWrite:false,toneMapped:false});
-  const comp=new THREE.ShaderMaterial({uniforms:{tD:{value:null},tB:{value:null},uBloom:{value:.3},uVig:{value:.14},uWarm:{value:1}},vertexShader:VS,
-    fragmentShader:`uniform sampler2D tD,tB;uniform float uBloom,uVig,uWarm;varying vec2 vUv;
-      void main(){vec4 c=texture2D(tD,vUv);vec3 b=texture2D(tB,vUv).rgb*uBloom;c.rgb+=b;float a=clamp(max(c.a,dot(b,vec3(.33))),0.,1.);
+  const comp=new THREE.ShaderMaterial({uniforms:{tD:{value:null},tB:{value:null},tR:{value:null},tRW:{value:null},uRCol:{value:new THREE.Color()},uRay:{value:0},uBloom:{value:.3},uVig:{value:.14},uWarm:{value:1}},vertexShader:VS,
+    fragmentShader:`uniform sampler2D tD,tB,tR,tRW;uniform vec3 uRCol;uniform float uBloom,uVig,uWarm,uRay;varying vec2 vUv;
+      void main(){vec4 c=texture2D(tD,vUv);vec3 b=texture2D(tB,vUv).rgb*uBloom;if(uRay>.005){vec2 q=texture2D(tR,vUv).xy;float w=texture2D(tRW,vUv).x;b+=uRCol*uRay*q.y*(smoothstep(.0,.2,q.x-w*.96)*.62+q.x*.03);}c.rgb+=b;float a=clamp(max(c.a,dot(b,vec3(.33))),0.,1.);
         vec3 u=a>1e-4?c.rgb/a:vec3(0.);gl_FragColor=vec4(u,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -3694,9 +3750,27 @@ const POST=(()=>{
     const bw=Math.max(1,w>>2),bh=Math.max(1,h>>2);b1=mk(bw,bh);b2=mk(bw,bh);}
   const pass=(mat,tgt)=>{quad.material=mat;renderer.setRenderTarget(tgt);renderer.render(fs,cam);};
   const _f=new THREE.Vector3();
+  /* 光柱：从镜头沿视线走，每一步看这点晒不晒得到太阳（屋子用太阳的阴影贴图，树用 TREEMAP），晒得到就亮一点 */
+  const ray=new THREE.ShaderMaterial({uniforms:{tZ:{value:null},tS:{value:null},uSMat:{value:new THREE.Matrix4()},uInv:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSun:{value:new THREE.Vector3()},uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat},vertexShader:VS,
+    fragmentShader:`#include <packing>
+      uniform sampler2D tZ,tS,uTM;uniform mat4 uSMat,uInv,uTMat;uniform vec3 uCam,uSun;varying vec2 vUv;
+      float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+      float lit(vec3 p){vec3 a=(uSMat*vec4(p,1.)).xyz;float l=1.;if(a.x>0.&&a.x<1.&&a.y>0.&&a.y<1.&&a.z<1.)l=step(a.z-.001,unpackRGBAToDepth(texture2D(tS,a.xy)));
+        if(l<.5)return 0.;vec3 b=(uTMat*vec4(p,1.)).xyz;if(b.x>0.&&b.x<1.&&b.y>0.&&b.y<1.)l*=step(b.z-.0008,texture2D(uTM,b.xy).x);return l;}
+      void main(){float z=texture2D(tZ,vUv).x;vec4 h=uInv*vec4(vUv*2.-1.,z*2.-1.,1.);vec3 w=h.xyz/h.w,d=w-uCam;float L=length(d);d/=L;
+        float top=${(20).toFixed(1)},bot=${GY.toFixed(3)},t0=0.,t1=min(L,190.);
+        if(abs(d.y)>1e-4){float a=(top-uCam.y)/d.y,b=(bot-uCam.y)/d.y;t0=max(t0,min(a,b));t1=min(t1,max(a,b));}else if(uCam.y>top)t1=-1.;
+        if(t1<=t0){gl_FragColor=vec4(0.);return;}
+        const int N=44;float st=(t1-t0)/float(N),t=t0+st*ign(gl_FragCoord.xy),s=0.;
+        float W=0.;for(int i=0;i<N;i++){vec3 p=uCam+d*t;float q=exp(-max(p.y-bot,0.)*.09);s+=lit(p)*q;W+=q;t+=st;}
+        float mu=max(dot(d,uSun),0.),ph=.6+.9*pow(mu,3.);
+        gl_FragColor=vec4(s/max(W,1e-4),(1.-exp(-W*st*.06))*ph,0.,1.);}`,depthTest:false,depthWrite:false,toneMapped:false});
+  let r1=null,r2=null,r3=null,r4=null;const _sz=[],_rc=new THREE.Color();
+  function hideFx(){_sz.length=0;scene.traverse(o=>{if(o.isMesh&&o.visible&&!Array.isArray(o.material)&&o.material.transparent&&!o.material.depthWrite&&o!==OUT.ground&&o!==OUT.water){o.visible=false;_sz.push(o);}});}
   let gtao=null;
-  const P={on:true,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,
+  const P={on:true,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
+      if(QUALITY.p.soft){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
       ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
       renderer.setRenderTarget(rs);renderer.clear();renderer.render(scene,camera);
       if(P.bloom){bright.uniforms.tD.value=rs.texture;bright.uniforms.uTh.value=lerp(1.5,.55,k);pass(bright,b1);
@@ -3708,7 +3782,15 @@ const POST=(()=>{
       if(P.ao){/* 极致：环境光遮蔽，物体和地面、墙角接触的地方有柔和的暗部 */
         if(!gtao){gtao=new GTAOPass(scene,camera,w,h);gtao.output=GTAOPass.OUTPUT.Default;gtao.blendIntensity=.85;gtao.updateGtaoMaterial({radius:1.1,distanceExponent:1.6,thickness:1.2,scale:1,samples:16,distanceFallOff:1});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:16});}
         if(gtao.width!==w||gtao.height!==h)gtao.setSize(w,h);
-        QUALITY.aoPass=true;gtao.render(renderer,ra,rs);QUALITY.aoPass=false;src=ra;}
+        QUALITY.aoPass=true;hideFx();gtao.render(renderer,ra,rs);for(const o of _sz)o.visible=true;QUALITY.aoPass=false;src=ra;}
+      {let K=0;if(P.ao&&P.rays&&sun.shadow.map){const deg=SUN.el*57.2958;K=clamp(deg/4,0,1)*lerp(1,.16,clamp((deg-14)/26,0,1))*(1-k)*(1-(WX.dim||0)*.8)*P.rayK;}
+        if(K>.01){const hw=w>>1,hh=h>>1;if(!r1||r1.width!==hw||r1.height!==hh){[r1,r2,r3,r4].forEach(t=>t&&t.dispose());r1=mk(hw,hh);r2=mk(hw,hh);r3=mk(Math.max(1,w>>4),Math.max(1,h>>4));r4=mk(r3.width,r3.height);}
+          const U=ray.uniforms;U.tZ.value=gtao.depthTexture;U.tS.value=sun.shadow.map.texture;U.uSMat.value.copy(sun.shadow.matrix);U.uInv.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).invert();
+          U.uCam.value.copy(camera.position);U.uSun.value.copy(LIGHT_DIR.value).negate();pass(ray,r1);
+          for(const st of [1,1.6]){blur.uniforms.tD.value=r1.texture;blur.uniforms.uDir.value.set(st/hw,0);pass(blur,r2);blur.uniforms.tD.value=r2.texture;blur.uniforms.uDir.value.set(0,st/hh);pass(blur,r1);}
+          /* 大范围模糊当作"周围有多亮"，合成时只留比周围亮的部分，不然整个画面一层奶雾 */
+          let from=r1;for(const st of [1,2,2.6]){blur.uniforms.tD.value=from.texture;blur.uniforms.uDir.value.set(st/r3.width,0);pass(blur,r4);blur.uniforms.tD.value=r4.texture;blur.uniforms.uDir.value.set(0,st/r3.height);pass(blur,r3);from=r3;}
+          comp.uniforms.tR.value=r1.texture;comp.uniforms.tRW.value=r3.texture;comp.uniforms.uRay.value=K;comp.uniforms.uRCol.value.setRGB(1,.84,.58).lerp(_rc.setRGB(1,.6,.32),duskOf(tod));}else comp.uniforms.uRay.value=0;}
       if(P.tilt){/* 移轴：用户觉得看着晕，默认关掉 */
         tilt.uniforms.tD.value=rs.texture;tilt.uniforms.uDir.value.set(1/w,0);pass(tilt,ra);
         tilt.uniforms.tD.value=ra.texture;tilt.uniforms.uDir.value.set(0,1/h);pass(tilt,rb);src=rb;}
@@ -3721,6 +3803,8 @@ function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv]
   if(OUT.water){OUT.water.material.uniforms.uRefl.value=Q.refl?1:0;if(Q.refl){const [w,h]=OUT.waterRes;OUT.water.getRenderTarget().setSize(Math.round(w*Q.refl),Math.round(h*Q.refl));}}
   if(sun.shadow.mapSize.x!==Q.shadow){sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
   renderer.shadowMap.autoUpdate=Q.shadowEvery===1;renderer.shadowMap.needsUpdate=true;
+  POST.rays=!!Q.rays;TREEMAP.u.uTOn.value=Q.soft?1:0;for(const m of OUT.treeShadows||[])m.visible=!Q.soft;for(const d of OUT.dinos)d.shadowMesh.visible=!Q.soft;
+  {const ty=Q.soft?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;if(renderer.shadowMap.type!==ty){renderer.shadowMap.type=ty;scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true;});}}
   if(Q.grass)buildDenseGrass();if(OUT.denseGrass)OUT.denseGrass.visible=!!Q.grass;
   try{localStorage.setItem('pp_quality',lv);}catch(e){}
   if(save){FLAGS.quality=lv;try{saveGame();}catch(e){}}}
