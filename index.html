@@ -135,7 +135,10 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 .wxKinds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
 .wxKinds button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 7px;border-radius:12px;font-size:11.5px!important}.wxKinds .ico{width:19px;height:19px}
 .wxAmt{display:none;align-items:center;gap:9px;margin-top:11px;color:var(--g-mut);font-size:12px}.wxAmt.show{display:flex}.wxAmt b{min-width:14px;color:var(--g-txt)}
-#wxK{flex:1;min-width:0;accent-color:#ff7a6b;cursor:pointer;margin:0}
+#wxK,#rayK{flex:1;min-width:0;margin:0;height:18px;cursor:pointer;-webkit-appearance:none;appearance:none;background:transparent;--p:50%}
+#wxK::-webkit-slider-runnable-track,#rayK::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#ff9d7a,#ff7668) 0/var(--p) 100% no-repeat,rgba(255,255,255,.55);box-shadow:inset 0 1px 2px rgba(90,50,30,.16)}
+#wxK::-webkit-slider-thumb,#rayK::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-5px;border-radius:50%;background:#fff;border:3px solid #ff7d6a;box-sizing:border-box;box-shadow:0 1px 4px rgba(120,50,30,.3)}
+#wxK::-moz-range-track,#rayK::-moz-range-track{height:6px;border-radius:99px;background:rgba(255,255,255,.55)}#wxK::-moz-range-progress,#rayK::-moz-range-progress{height:6px;border-radius:99px;background:#ff7d6a}#wxK::-moz-range-thumb,#rayK::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:#fff;border:3px solid #ff7d6a}
 #wxPanel .note{margin:9px 0 0;font-size:11px;color:var(--g-mut);line-height:1.5}
 /* 时间轴：轨道画成一天的天色（深夜蓝 → 清晨 → 天空蓝 → 晚霞 → 深夜） */
 #tbRange{-webkit-appearance:none;appearance:none;width:112px;height:6px;border-radius:99px;margin:0;cursor:pointer;outline:none;
@@ -184,6 +187,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 #settings .seg button{flex:1;border:none;background:transparent;font:inherit;font-size:12px;white-space:nowrap;color:var(--g-mut);padding:5px 0;border-radius:99px;cursor:pointer;transition:all .15s}
 #settings .seg button.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
 #settings .desc{margin:9px 0 4px;color:var(--g-mut);font-size:12px;line-height:1.5}
+#settings #rayRow{display:none;margin:8px 0 10px}#settings #rayRow.show{display:flex}#rayKv{min-width:38px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
 #settings .fps{margin:4px 0;font-size:12px;color:var(--g-mut)}#settings .fps b{color:var(--g-txt);font-variant-numeric:tabular-nums}
 #settings .note{margin:6px 0 0;font-size:11px;color:var(--g-mut);opacity:.8;line-height:1.5}
 
@@ -316,7 +320,7 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 <div id="labels"></div>
 
 <div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span><button id="setBtn" type="button" title="设置" aria-label="设置"><span class="ic" data-i="gear"></span></button></div>
-<div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">分辨率</span><div class="seg" id="segRes"><button data-r="full" type="button">100%</button><button data-r="r75" type="button">75%</button><button data-r="r50" type="button">50%</button></div></div><p class="desc" id="rDesc"></p><div class="row"><span class="lb">画质</span><div class="seg" id="segQ"><button data-q="low" type="button">流畅</button><button data-q="mid" type="button">均衡</button><button data-q="high" type="button">高清</button><button data-q="ultra" type="button">极致</button></div></div><p class="desc" id="qDesc"></p><p class="fps">当前帧率 <b id="fpsNow">--</b> fps · 渲染 <b id="resNow">--</b></p><p class="note">卡顿时先降分辨率，再降画质。设置会同步到桌面壁纸。</p></div>
+<div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">分辨率</span><div class="seg" id="segRes"><button data-r="full" type="button">100%</button><button data-r="r75" type="button">75%</button><button data-r="r50" type="button">50%</button></div></div><p class="desc" id="rDesc"></p><div class="row"><span class="lb">画质</span><div class="seg" id="segQ"><button data-q="low" type="button">流畅</button><button data-q="mid" type="button">均衡</button><button data-q="high" type="button">高清</button><button data-q="ultra" type="button">极致</button></div></div><p class="desc" id="qDesc"></p><div class="row" id="rayRow"><span class="lb">光柱</span><input id="rayK" type="range" min="0" max="1.5" step=".05" aria-label="光柱强度"><b id="rayKv"></b></div><p class="fps">当前帧率 <b id="fpsNow">--</b> fps · 渲染 <b id="resNow">--</b></p><p class="note">卡顿时先降分辨率，再降画质。设置会同步到桌面壁纸。</p></div>
 <div id="topbar"><div id="timebar" class="glass" title="拖动调整一天里的时间"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span></button></div><button id="wxBtn" class="glass" type="button" title="天气设置 (W 切换)" aria-label="天气设置" aria-expanded="false"><span class="ic" id="wxIc" data-i="sun"></span><span id="wxLb">晴</span></button>
   <div id="wxPanel" class="glass"><h4>天气</h4><button id="wxAuto" type="button"><span class="ic" data-i="clock"></span><span>跟随实时</span><small id="wxReal"></small></button><div class="wxKinds"><button data-wx="clear" type="button"><span class="ic" data-i="sun"></span>晴天</button><button data-wx="cloudy" type="button"><span class="ic" data-i="cloud"></span>多云</button><button data-wx="rain" type="button"><span class="ic" data-i="rain"></span>下雨</button><button data-wx="snow" type="button"><span class="ic" data-i="snow"></span>下雪</button></div><label class="wxAmt" id="wxAmt"><span id="wxAmtLb">雨势</span><input id="wxK" type="range" min="0" max="1" step="0.01" value="0.6"><b id="wxKv">中</b></label><p class="note">选了就一直保持，桌面壁纸也会跟着变。</p></div></div>
 
@@ -2382,7 +2386,7 @@ async function applyRemote(sv){
   for(const k of Object.keys(REL))delete REL[k];Object.assign(REL,sv.rel||{});
   DIARY.length=0;DIARY.push(...(sv.diary||[]));Object.assign(FLAGS,sv.flags||{});
   if(sv.flags&&Q_PRESETS[sv.flags.quality]&&sv.flags.quality!==QUALITY.level)applyQuality(sv.flags.quality);
-  if(sv.flags&&RES_PRESETS[sv.flags.res]&&sv.flags.res!==QUALITY.res)applyRes(sv.flags.res);
+  if(sv.flags&&RES_PRESETS[sv.flags.res]&&sv.flags.res!==QUALITY.res)applyRes(sv.flags.res);if($('settings').classList.contains('show'))updSettingsUI();
   for(const [k,v] of Object.entries(sv.dex||{})){const o=DEX[k];if(!o||v.t<o.t)DEX[k]={...v,n:Math.max(v.n||1,o?.n||1)};else o.n=Math.max(o.n||1,v.n||1);}
   if(Array.isArray(sv.decor)&&sv.dv>=3&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
   if(typeof sv.patCount==='number'&&sv.flags?.patDay===todayKey()){patCount=sv.patCount;patEl.textContent=patCount;}
@@ -3564,7 +3568,7 @@ function updWxButton(){const k=WX.kind,r=WX.real,m=wxManual(),ic={clear:'sun',cl
   $('wxLb').textContent=m?WX_LABEL[k][1]:(r&&k===r.kind?`${r.label||WX_LABEL[k][1]} ${Math.round(r.temp)}°`:WX_LABEL[k][1]);$('wxBtn').classList.toggle('manual',!!m);
   $('wxAuto').classList.toggle('on',!m);$('wxReal').textContent=r?`${r.city||''} ${r.label||WX_LABEL[r.kind][1]} ${Math.round(r.temp)}°C`:'暂时查不到';
   document.querySelectorAll('[data-wx]').forEach(b=>b.classList.toggle('on',!!m&&b.dataset.wx===m.kind));
-  const amt=m&&m.kind!=='clear';$('wxAmt').classList.toggle('show',!!amt);if(amt){$('wxAmtLb').textContent={cloudy:'云量',rain:'雨势',snow:'雪势'}[m.kind];if(document.activeElement!==$('wxK'))$('wxK').value=m.k;$('wxKv').textContent=m.k<.34?'小':m.k<.7?'中':'大';}}
+  const amt=m&&m.kind!=='clear';$('wxAmt').classList.toggle('show',!!amt);if(amt){$('wxAmtLb').textContent={cloudy:'云量',rain:'雨势',snow:'雪势'}[m.kind];if(document.activeElement!==$('wxK'))$('wxK').value=m.k;fillRange($('wxK'));$('wxKv').textContent=m.k<.34?'小':m.k<.7?'中':'大';}}
 function setWxManual(kind,k){const o=FLAGS.wxSet||{};FLAGS.wxSet={on:!!kind,kind:kind||o.kind||'clear',k:k??o.k??.6};if(!kind)WX.until=0;wxFollow(false);updWxButton();saveGame();}
 /* 手动时按设置走；其余照旧（实时 → 查不到才随机） */
 function wxFollow(quiet){const m=wxManual();if(m){WX.until=Date.now()+60000;if(WX.kind!==m.kind)setWeather(m.kind,quiet,true);WX.auto=false;return;}
@@ -3779,7 +3783,12 @@ document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()
 const Q_DESC={ultra:'在高清基础上加软阴影（离得越远越虚）、清晨傍晚的光柱、墙角和物体脚下的柔和暗部、更细的抗锯齿、更清楚的倒影和随风摆的草丛。很吃显卡。',
   high:'完整效果：水面倒影、夜里的光晕、清晰阴影。',mid:'倒影隔帧更新，阴影稍软，抗锯齿降一档，基本看不出区别。',low:'不画水面倒影和光晕，阴影降低，最省性能。'};
 const R_DESC={full:'按屏幕原生清晰度渲染，最清楚。',r75:'渲染 75% 的像素，稍微软一点，省不少显卡。',r50:'渲染一半像素，画面会糊一些，最省。'};
-function updSettingsUI(){$('qDesc').textContent=Q_DESC[QUALITY.level];$('rDesc').textContent=R_DESC[QUALITY.res];
+/* 光柱强度存 FLAGS.rayK（0~1.5，默认 .75），跟存档同步，网页和壁纸一致；只有极致档有光柱，别的档不显示这一行 */
+function rayStrength(){const k=FLAGS.rayK;return typeof k==='number'&&k>=0?Math.min(k,1.5):.75;}
+/* 滑块左边填色到当前位置 */
+function fillRange(e){const a=+e.min||0,b=+e.max||1;e.style.setProperty('--p',((+e.value-a)/(b-a)*100)+'%');}
+function updRayUI(){const k=rayStrength();$('rayRow').classList.toggle('show',!!QUALITY.p.rays);if(document.activeElement!==$('rayK')||+$('rayK').value!==k)$('rayK').value=k;fillRange($('rayK'));$('rayKv').textContent=k<.01?'关':Math.round(k*100)+'%';}
+function updSettingsUI(){updRayUI();$('qDesc').textContent=Q_DESC[QUALITY.level];$('rDesc').textContent=R_DESC[QUALITY.res];
   document.querySelectorAll('#settings [data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===QUALITY.level));
   document.querySelectorAll('#settings [data-r]').forEach(b=>b.classList.toggle('on',b.dataset.r===QUALITY.res));
   $('resNow').textContent=renderer.domElement.width+'×'+renderer.domElement.height;}
@@ -3793,6 +3802,7 @@ function wxOpen(v){document.body.classList.toggle('wxOpen',v);$('wxPanel').class
 $('wxBtn').onclick=()=>wxOpen(!$('wxPanel').classList.contains('show'));
 $('wxAuto').onclick=()=>{if(!wxManual())return;setWxManual('');toast('🌤️ 天气回到实时');};
 document.querySelectorAll('[data-wx]').forEach(b=>b.onclick=()=>{Sound.ensure();setWxManual(b.dataset.wx);});
+$('rayK').addEventListener('input',e=>{FLAGS.rayK=+e.target.value;updRayUI();});$('rayK').addEventListener('change',()=>saveGame());
 $('wxK').addEventListener('input',e=>{const m=wxManual();if(m){m.k=+e.target.value;updWxButton();}});$('wxK').addEventListener('change',()=>saveGame());
 addEventListener('pointerdown',e=>{if(!$('wxPanel').contains(e.target)&&!$('wxBtn').contains(e.target))wxOpen(false);},true);
 // 宠物栏收起 / 展开：记在本机，下次打开保持
@@ -4143,7 +4153,7 @@ const POST=(()=>{
   function sizeAO(w,h){const k=QUALITY.p.aoK||1,aw=Math.ceil(w*k),ah=Math.ceil(h*k),G=gtao;if(G.width===w&&G.height===h&&G.gtaoRenderTarget.width===aw&&G.gtaoRenderTarget.height===ah)return;
     if(G.width!==w||G.height!==h)resizeRT(G.normalRenderTarget,w,h);G.setSize(w,h);G.gtaoRenderTarget.setSize(aw,ah);G.pdRenderTarget.setSize(aw,ah);G.gtaoMaterial.uniforms.resolution.value.set(aw,ah);G.pdMaterial.uniforms.resolution.value.set(aw,ah);
     G.updatePdMaterial({radius:Math.max(6*k,3.5)});aoMix.uniforms.uRes.value.set(aw,ah);}
-  const P={on:true,get gtao(){return gtao;},ray,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
+  const P={on:true,get gtao(){return gtao;},ray,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,get rayK(){return rayStrength();},
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       if(QUALITY.p.tree){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
       if(QUALITY.p.soft)SUNMASK.update();
