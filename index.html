@@ -980,8 +980,9 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   /* 湖盆：岸上干沙 → 水边湿沙 → 湖底泥沙，底面有点起伏 */
   {const ks=[0,.08,.16,.24,.32,.4,.48,.56,.64,.72,.8,.86,.91,.95,.975,1,1.015,1.03,1.05,1.07],CK=[[0,[.3,.29,.19]],[.6,[.4,.37,.24]],[.9,[.52,.45,.3]],[.985,[.4,.33,.22]],[1.01,[.36,.3,.2]],[1.03,[.55,.48,.34]],[1.07,[.63,.57,.41]]];
     const col=k=>{for(let i=1;i<CK.length;i++)if(k<=CK[i][0]){const t=(k-CK[i-1][0])/(CK[i][0]-CK[i-1][0]);return CK[i-1][1].map((v,j)=>lerp(v,CK[i][1][j],t));}return CK[CK.length-1][1];};
-    const bump=(k,a)=>k<.93?(Math.sin(a*5+k*9)*.05+Math.sin(a*11-k*17)*.03)*(1-k):0;
-    const bed=new THREE.Mesh(ringGeo(ks,(j,a)=>{const c=col(ks[j]),v=sv(a)*(ks[j]<.97?1+.12*Math.sin(a*7+ks[j]*23)*Math.sin(a*3-ks[j]*11):1);return [c[0]*v,c[1]*v,c[2]*v,1];},144,(k,a)=>(k>1.049?-.006:bedY(k))+bump(k,a)),
+    const mid=k=>{const t=Math.min(1,k/.45);return t*t*(3-2*t);};/* 靠湖心时起伏收平，不然所有扇形挤在中心，会出一个星形褶子 */
+    const bump=(k,a)=>k<.93?(Math.sin(a*5+k*9)*.05+Math.sin(a*11-k*17)*.03)*(1-k)*mid(k):0;
+    const bed=new THREE.Mesh(ringGeo(ks,(j,a)=>{const c=col(ks[j]),v=sv(a)*(ks[j]<.97?1+.12*mid(ks[j])*Math.sin(a*7+ks[j]*23)*Math.sin(a*3-ks[j]*11):1);return [c[0]*v,c[1]*v,c[2]*v,1];},144,(k,a)=>(k>1.049?-.006:bedY(k))+bump(k,a)),
       new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));bed.position.set(PC.x,GY,PC.z);bed.receiveShadow=true;scene.add(bed);OUT.bed=bed;
     const d=new THREE.Object3D(),c=new THREE.Color(),put=(geo,n,mat,f)=>{const im=new THREE.InstancedMesh(geo,mat,n);for(let i=0;i<n;i++){f(i);d.updateMatrix();im.setMatrixAt(i,d.matrix);im.setColorAt(i,c);}im.receiveShadow=true;im.userData.bed=true;im.computeBoundingSphere();scene.add(im);return im;};
     const at=(k,a)=>{const q=pondR(a)*k;return [PC.x+Math.cos(a)*PR[0]*q,GY+bedY(k),PC.z+Math.sin(a)*PR[1]*q];};
@@ -1022,7 +1023,12 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
         vec4 r=uRefl>.5?texture2DProj(tDiffuse,uv):vec4(0.);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.))*vec3(.88,.95,1.);
         float F=min(.045+.955*pow(1.-nd2,3.6),.75);
         vec3 R=refract(-V,N,.752),ab=vec3(1.05,.3,.27),sc=vec3(.035,.2,.225)*lit;
-        vec3 S=normalize(-uL);float sp=pow(max(dot(N,normalize(S+V)),0.),260.)*2.2*sun;
+        vec3 S=normalize(-uL);vec3 H=normalize(S+V);
+        /* 太阳高光：一片很淡的亮带 + 上面细碎的闪光；远处小波纹比像素还细就收掉，不然转镜头时一片乱闪。不能做成又宽又亮的一块，正对反光时整片水会糊成白的 */
+        vec2 q3=p*13.+vec2(uWT*.7,uWT*.5),q4=p*21.+vec2(-uWT*.9,uWT*.6);float c0=n(q3),d0=n(q4),fd=1.-smoothstep(.35,1.1,length(fwidth(p))*13.);
+        vec2 fg=(vec2(n(q3+vec2(.3,0.))-c0,n(q3+vec2(0.,.3))-c0)+vec2(n(q4+vec2(.3,0.))-d0,n(q4+vec2(0.,.3))-d0))*.55;
+        vec3 Ns=normalize(vec3(-(g.x+fg.x),1.,-(g.y+fg.y)));
+        float sp=(pow(max(dot(Ns,H),0.),1900.)*.7*fd+pow(max(dot(N,H),0.),70.)*.07)*sun;
         float slope=clamp(1.+dot(N2.xz,S.xz)*1.5,.45,1.9);
         if(uRefl<.5){/* 流畅档：不渲水下那张图，直接半透明叠在湖盆上 */
           float D=max(bedD(vK)-.09,0.),T=exp(-D*1.5),A=clamp(max(1.-T,F)+sp,0.,1.);gl_FragColor=vec4(mix(sc*slope,refl,clamp(F/max(A,.05),0.,1.))+vec3(sp),A);return;}
@@ -1051,7 +1057,10 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
     const old=r.getRenderTarget(),au=r.shadowMap.autoUpdate;r.shadowMap.autoUpdate=false;r.setRenderTarget(rfRT);r.state.buffers.depth.setMask(true);if(!r.autoClear)r.clear();r.render(sc,_rfc);r.setRenderTarget(old);r.shadowMap.autoUpdate=au;
     for(const o of _rfh)o.visible=true;}OUT.water=water;OUT.waterRes=[RW,RH];
   const _rv=new THREE.Matrix4(),_rk=new THREE.Matrix4(),_rp=new THREE.Vector4(),_rc2=new THREE.PerspectiveCamera();_rc2.matrixAutoUpdate=false;_rc2.matrixWorldAutoUpdate=false;
-  {const orig=water.onBeforeRender;let n=0;water.onBeforeRender=function(r,sc,c){if(QUALITY.aoPass)return;n++;const Q=QUALITY.p;if(!Q.refl)return;if(Q.reflEvery>1&&n%Q.reflEvery)return;
+  {const orig=water.onBeforeRender;let n=0;const _lc=new Float64Array(32);water.onBeforeRender=function(r,sc,c){if(QUALITY.aoPass)return;n++;const Q=QUALITY.p;if(!Q.refl)return;
+    /* 镜头一动就必须当帧重画：倒影和水下画面是按“画它那一刻的镜头”贴回去的，隔帧用旧图，转视角时水面会跟着抖、拖影 */
+    let mv=0;{const e=c.matrixWorld.elements,g=c.projectionMatrix.elements;for(let i=0;i<16;i++){mv=Math.max(mv,Math.abs(e[i]-_lc[i]),Math.abs(g[i]-_lc[16+i]));_lc[i]=e[i];_lc[16+i]=g[i];}}
+    if(Q.reflEvery>1&&mv<1e-5&&n%Q.reflEvery)return;
     /* 只渲湖面在屏幕上占的那一块：把投影裁到湖面外框（四周留一点给波纹扭动），屏幕别处的东西直接剔除；同样大小的贴图全用在湖上，倒影也更清楚 */
     _rv.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);let x0=1,x1=-1,y0=1,y1=-1,ok=true,wn=1e9,wf=1;
     for(let i=0;i<32;i++){const a=i/32*Math.PI*2,r2=pondR(a)*1.02;_rp.set(PC.x+Math.cos(a)*PR[0]*r2,WATER_Y,PC.z+Math.sin(a)*PR[1]*r2,1).applyMatrix4(_rv);wn=Math.min(wn,_rp.w);wf=Math.max(wf,_rp.w);if(_rp.w<.2){ok=false;continue;}const X=_rp.x/_rp.w,Y=_rp.y/_rp.w;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);}
@@ -2823,6 +2832,7 @@ class Pet{
 
   /* ---------- 移动 ---------- */
   moveTo(tg,speed,arrive=.3,noStuck=false){
+    if(!tg)return true;/* 没有目标就当已经到了；在这儿抛错会让整个画面循环停住 */
     const dt=this.dt,d=Math.hypot(tg.x-this.pos.x,tg.z-this.pos.z);
     if(d<arrive||(this.closeEnough&&d<1.5)){this.closeEnough=false;this.nav=null;this.detour=null;this.brake(dt);return true;}
     let wx=tg.x,wz=tg.z,via=false;
@@ -2882,7 +2892,7 @@ class Pet{
   goHome(next){if(!this.out){next?next():this.decide();return;}
     if(this.swimming){this.after='home';this.homeNext=next||null;return this.exitSwim();}
     const d=nearestDoor(this.pos,'out');this.door=d;this.homeNext=next||null;this.setState('goHome',30);this.setGoal(d.out.clone());}
-  goSwim(){if(this.swimming)return this.setState('swim',rand(8,14));const a=lakeAngle(this.pos.x,this.pos.z);this.swimA=a;this.setState('goSwim',25);const g=lakeAt(a,1.26);g.y=GY;this.setGoal(g);}
+  goSwim(){if(this.swimming){this.setState('swim',rand(8,14));this.target=lakeAt(rand(0,6.28),rand(.2,.75));return;}const a=lakeAngle(this.pos.x,this.pos.z);this.swimA=a;this.setState('goSwim',25);const g=lakeAt(a,1.26);g.y=GY;this.setGoal(g);}
   exitSwim(){const a=lakeAngle(this.pos.x,this.pos.z);this.swimA=a;this.target=lakeAt(a,.84);this.setState('exitSwim',15);}
   swimY(){return WATER_Y-this.hip*this.size*.97+waveH(this.pos.x,this.pos.z);}// 躯干中线在水面上，只露出背和头
   outY(){return this.swimming?this.swimY():this.ag&&this.ag.y!=null?this.ag.y:GY;}
@@ -3153,7 +3163,7 @@ class Pet{
         this.jumpTo(dest,()=>{this.swimming=true;this.swimCD=rand(40,90);if(FLAGS.swimDay!==todayKey()){FLAGS.swimDay=todayKey();autoPhoto(this.name+' 下湖游泳');}
           if(!FLAGS['swim_'+this.name]){FLAGS['swim_'+this.name]=1;diary(`${this.name} 第一次跳进湖里，狗刨游了一大圈。`,'play');}ripple(this.pos.x,this.pos.z,1.8);ripple(this.pos.x,this.pos.z,1.1);Sound.pop();this.sayRaw(pick(['扑通!','游泳咯~','狗刨!']));
           this.setState('swim',rand(12,22));this.target=lakeAt(rand(0,6.28),rand(.2,.75));});}break;}
-      case 'swim':{if(!this.swimming){this.decide();break;}
+      case 'swim':{if(!this.swimming){this.decide();break;}if(!this.target)this.target=lakeAt(rand(0,6.28),rand(.2,.75));
         {const fb=this.fetchBall;if(fb&&!fb.dead&&fb.inLake){this.target=fb.mesh.position;// 去把湖里的球顶上岸
           if(d2(this.pos,fb.mesh.position)<this.rad+.5){const bp=fb.mesh.position,shore=lakeAt(lakeAngle(bp.x,bp.z),1.35),tt=.65;fb.vel.set((shore.x-bp.x)/tt,.5*20*tt,(shore.z-bp.z)/tt);fb.inLake=false;this.fetchBall=null;this.sayRaw('叼回来啦!');diary(`${this.name} 游到湖中间把毛线球顶回了岸上。`,'play');this.exitSwim();break;}}}
         if(this.moveTo(this.target,sp.speed*.55,.5,true)){const ducks=OUT.floaties;
