@@ -89,7 +89,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 .ntag{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(91,63,51,.85);color:#fff;opacity:0;transition:opacity .2s;white-space:nowrap}
 .ntag.show{opacity:1}
 
-#toast{position:fixed;left:50%;top:82px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:10}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:10}
 .toast{background:rgba(91,63,51,.62);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);color:#fff;font-size:13px;padding:7px 16px;border-radius:99px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 20px -8px rgba(91,63,51,.45);animation:tin .35s ease,tout .4s ease 2.8s forwards;white-space:nowrap}
 @keyframes tin{from{opacity:0;transform:translateY(-10px)}}
 @keyframes tout{to{opacity:0;transform:translateY(-8px)}}
@@ -118,22 +118,34 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 #status.glass .chip{background:rgba(255,255,255,.55);border:none;color:var(--g-txt);box-shadow:var(--g-btn);padding:3px 10px}
 #status.glass .chip b{color:var(--g-indigo)}
 /* 时间条 */
-#timebar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 10px;z-index:6}
-#timebar .tbIc{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;color:var(--g-indigo);background:rgba(255,255,255,.6);box-shadow:var(--g-btn)}
-#timebar .tbIc .ico{width:18px;height:18px}
-.tbTrack{display:flex;flex-direction:column;gap:3px;padding-top:2px}
-.tbTicks{display:flex;justify-content:space-between;font-size:9.5px;color:var(--g-mut);font-variant-numeric:tabular-nums;padding:0 2px;opacity:.85}
-#tbLabel{font-variant-numeric:tabular-nums;font-size:16px;font-weight:600;color:var(--g-txt);min-width:50px;text-align:center;letter-spacing:.3px}
+#topbar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:8px;z-index:8;height:36px}
+#timebar{display:flex;align-items:center;gap:9px;padding:0 5px 0 13px;border-radius:99px}
+#tbLabel{font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;color:var(--g-txt);min-width:37px;text-align:center}
+#wxBtn{display:flex;align-items:center;gap:6px;padding:0 13px 0 10px;border-radius:99px;font:inherit;font-size:13px;font-weight:600;color:var(--g-txt);cursor:pointer;white-space:nowrap}
+#wxBtn .ico{width:17px;height:17px;color:var(--g-indigo)}#wxBtn .ic{display:grid}
+#wxBtn.manual #wxLb::after{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff7a6b;margin-left:6px;vertical-align:middle}
+#wxPanel{position:absolute;top:44px;right:0;width:256px;padding:13px 14px 11px;border-radius:18px;font-size:13px;opacity:0;pointer-events:none;visibility:hidden;transform:translateY(-6px);transition:opacity .2s,transform .2s,visibility .2s}
+#wxPanel.show{opacity:1;pointer-events:auto;visibility:visible;transform:none}
+@media (min-width:821px){body.wxOpen #toast{top:276px}}
+#wxPanel h4{margin:0 0 9px;font-size:14px;font-weight:600}
+#wxPanel button{border:none;font:inherit;cursor:pointer;color:var(--g-mut);background:rgba(255,255,255,.5);box-shadow:var(--g-btn);transition:background .15s,color .15s}
+#wxPanel button:hover{color:var(--g-txt);background:rgba(255,255,255,.75)}#wxPanel button.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
+#wxPanel .ic{display:grid;place-items:center}
+#wxAuto{display:flex;align-items:center;gap:6px;width:100%;padding:8px 12px;border-radius:12px}#wxAuto .ico{width:15px;height:15px}#wxAuto small{margin-left:auto;font-size:11.5px;opacity:.9}
+.wxKinds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.wxKinds button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 7px;border-radius:12px;font-size:11.5px!important}.wxKinds .ico{width:19px;height:19px}
+.wxAmt{display:none;align-items:center;gap:9px;margin-top:11px;color:var(--g-mut);font-size:12px}.wxAmt.show{display:flex}.wxAmt b{min-width:14px;color:var(--g-txt)}
+#wxK{flex:1;min-width:0;accent-color:#ff7a6b;cursor:pointer;margin:0}
+#wxPanel .note{margin:9px 0 0;font-size:11px;color:var(--g-mut);line-height:1.5}
 /* 时间轴：轨道画成一天的天色（深夜蓝 → 清晨 → 天空蓝 → 晚霞 → 深夜） */
-#tbRange{-webkit-appearance:none;appearance:none;width:min(300px,34vw);height:8px;border-radius:99px;margin:0;cursor:pointer;outline:none;
+#tbRange{-webkit-appearance:none;appearance:none;width:112px;height:6px;border-radius:99px;margin:0;cursor:pointer;outline:none;
   background:linear-gradient(90deg,#2f3366 0%,#3d3f7a 21%,#f2a58e 27.5%,#f7d3a8 30%,#9fd2f2 36%,#8cc8ef 62%,#f8c79a 71%,#f09a82 76%,#5b4f8f 81%,#2f3366 100%);
   box-shadow:inset 0 1px 2px rgba(90,50,30,.25),inset 0 -1px 0 rgba(255,255,255,.5)}
-#tbRange::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0%,#fff6ef 60%,#fbe6d8 100%);
-  box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45);transition:transform .15s}
+#tbRange::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0%,#fff6ef 60%,#fbe6d8 100%);
+  box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 0 3px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45);transition:transform .15s}
 #tbRange:active::-webkit-slider-thumb{transform:scale(1.12)}
-#tbRange::-moz-range-thumb{width:20px;height:20px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.65),0 0 0 4px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45)}
-#tbNow{display:flex;align-items:center;gap:6px;border:none;border-radius:999px;padding:7px 14px 7px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--g-mut);
-  background:radial-gradient(90px 46px at 16% 0%,rgba(255,255,255,.95),rgba(255,255,255,0) 72%),linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.3));box-shadow:var(--g-btn);transition:all .18s}
+#tbRange::-moz-range-thumb{width:15px;height:15px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 0 3px rgba(255,122,107,.55),0 4px 10px -2px rgba(120,70,40,.45)}
+#tbNow{width:26px;height:26px;display:grid;place-items:center;border:none;border-radius:50%;padding:0;cursor:pointer;color:var(--g-mut);background:rgba(255,255,255,.6);box-shadow:var(--g-btn);transition:all .18s}
 #tbNow .ico{width:15px;height:15px}
 #tbNow:hover{color:var(--g-txt)}
 #tbNow.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
@@ -250,9 +262,10 @@ body.decorOn #hint{bottom:166px}
   .tool{width:46px;height:52px;flex:none}.tool .lb{font-size:10px}.tool kbd{display:none}.sep{display:none}
   #hint{display:none}
   #toast{top:auto;bottom:96px}
+  #topbar{top:58px;left:12px;transform:none}#wxPanel{right:auto;left:0}#settings{top:102px;left:12px;width:min(330px,calc(100vw - 24px));box-sizing:border-box}
 }
 /* 壁纸模式：只留场景和宠物头顶的气泡 */
-body.wallpaper #settings,body.wallpaper #decorBar,body.wallpaper #sideTab,body.wallpaper #status,body.wallpaper #timebar,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
+body.wallpaper #settings,body.wallpaper #decorBar,body.wallpaper #sideTab,body.wallpaper #status,body.wallpaper #topbar,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
 body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpaper #book{display:none!important}
 /* 日记本 + 相册 */
 #book{position:fixed;inset:0;background:rgba(40,25,20,.4);display:none;place-items:center;z-index:18}
@@ -304,7 +317,8 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 
 <div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span><button id="setBtn" type="button" title="设置" aria-label="设置"><span class="ic" data-i="gear"></span></button></div>
 <div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">分辨率</span><div class="seg" id="segRes"><button data-r="full" type="button">100%</button><button data-r="r75" type="button">75%</button><button data-r="r50" type="button">50%</button></div></div><p class="desc" id="rDesc"></p><div class="row"><span class="lb">画质</span><div class="seg" id="segQ"><button data-q="low" type="button">流畅</button><button data-q="mid" type="button">均衡</button><button data-q="high" type="button">高清</button><button data-q="ultra" type="button">极致</button></div></div><p class="desc" id="qDesc"></p><p class="fps">当前帧率 <b id="fpsNow">--</b> fps · 渲染 <b id="resNow">--</b></p><p class="note">卡顿时先降分辨率，再降画质。设置会同步到桌面壁纸。</p></div>
-<div id="timebar" class="glass" title="拖动调整时间；点「实时」回到现在"><span class="tbIc" id="tbIc"></span><div class="tbTrack"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><div class="tbTicks"><i>0</i><i>6</i><i>12</i><i>18</i><i>24</i></div></div><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span><span id="tbNowLb">实时</span></button></div>
+<div id="topbar"><div id="timebar" class="glass" title="拖动调整一天里的时间"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span></button></div><button id="wxBtn" class="glass" type="button" title="天气设置 (W 切换)" aria-label="天气设置" aria-expanded="false"><span class="ic" id="wxIc" data-i="sun"></span><span id="wxLb">晴</span></button>
+  <div id="wxPanel" class="glass"><h4>天气</h4><button id="wxAuto" type="button"><span class="ic" data-i="clock"></span><span>跟随实时</span><small id="wxReal"></small></button><div class="wxKinds"><button data-wx="clear" type="button"><span class="ic" data-i="sun"></span>晴天</button><button data-wx="cloudy" type="button"><span class="ic" data-i="cloud"></span>多云</button><button data-wx="rain" type="button"><span class="ic" data-i="rain"></span>下雨</button><button data-wx="snow" type="button"><span class="ic" data-i="snow"></span>下雪</button></div><label class="wxAmt" id="wxAmt"><span id="wxAmtLb">雨势</span><input id="wxK" type="range" min="0" max="1" step="0.01" value="0.6"><b id="wxKv">中</b></label><p class="note">选了就一直保持，桌面壁纸也会跟着变。</p></div></div>
 
 <aside id="side" class="glass">
   <header><h2><span class="ic" data-i="paw"></span>家里的毛孩子</h2><small id="petCount">0 / 10</small><button id="sideFold" type="button" title="收起 (L)" aria-label="收起宠物栏"><span class="ic" data-i="chevR"></span></button></header>
@@ -327,7 +341,6 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
   <button class="tool" data-act="photo" title="拍照 (P)"><kbd>P</kbd><span class="ic" data-i="camera"></span><span class="lb">拍照</span></button>
   <button class="tool" data-act="book" title="日记和相册 (J)"><kbd>J</kbd><span class="ic" data-i="book"></span><span class="lb">日记</span></button>
   <button class="tool" data-act="night" title="昼夜切换 (N)"><kbd>N</kbd><span class="ic" id="nightIc" data-i="moon"></span><span class="lb" id="nightLb">入夜</span></button>
-  <button class="tool" data-act="weather" title="换天气 (W)"><kbd>W</kbd><span class="ic" id="wxIc" data-i="sun"></span><span class="lb" id="wxLb">晴天</span></button>
   <button class="tool" data-act="tour" title="自动巡游 (T)"><kbd>T</kbd><span class="ic" data-i="tour"></span><span class="lb">巡游</span></button>
   <button class="tool" data-act="sound" title="声音 (M)"><kbd>M</kbd><span class="ic" id="sndIc" data-i="vol"></span><span class="lb">声音</span></button>
   <button class="tool" id="sideToggle" data-act="list"><span class="ic" data-i="paw"></span><span class="lb">毛孩</span></button>
@@ -2295,7 +2308,7 @@ async function applyRemote(sv){
   for(const [k,v] of Object.entries(sv.dex||{})){const o=DEX[k];if(!o||v.t<o.t)DEX[k]={...v,n:Math.max(v.n||1,o?.n||1)};else o.n=Math.max(o.n||1,v.n||1);}
   if(Array.isArray(sv.decor)&&sv.dv>=2&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
   if(typeof sv.patCount==='number'&&sv.flags?.patDay===todayKey()){patCount=sv.patCount;patEl.textContent=patCount;}
-  if(!WX.real&&sv.wx&&sv.wx.kind&&sv.wx.kind!==WX.kind){setWeather(sv.wx.kind,true);WX.until=sv.wx.until;}
+  if(!wxManual()&&!WX.real&&sv.wx&&sv.wx.kind&&sv.wx.kind!==WX.kind){setWeather(sv.wx.kind,true);WX.until=sv.wx.until;}
   try{if(BOOK.open)renderBook();}catch(e){}refreshCards();}
 // 每 5 秒心跳：问谁是主；我是跟随者就把主的新存档拿过来
 async function syncTick(){if(SYNC.off)return;if(!SYNC.online&&Math.random()>.2)return;// 服务不在时偶尔再试一下
@@ -3448,7 +3461,7 @@ let tod=realTod(),todTarget=null;
 const TIME={live:true,uiT:0};
 function fmtTod(t){const h=Math.floor(t)%24,m=Math.floor((t-Math.floor(t))*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
 function updTimebar(force){const r=$('tbRange');if(!r)return;if(force||document.activeElement!==r||TIME.live)r.value=(tod%24).toFixed(2);
-  $('tbLabel').textContent=fmtTod(tod);$('tbNow').classList.toggle('on',TIME.live);$('tbNowLb').textContent=TIME.live?'实时':'回到现在';setIcon($('tbNow').querySelector('.ic'),TIME.live?'clock':'back');setIcon($('tbIc'),nightOf(tod)>.5?'moon':duskOf(tod)>.3?'sunset':'sun');}
+  $('tbLabel').textContent=fmtTod(tod);const nb=$('tbNow');if(nb.dataset.l!==String(TIME.live)){nb.dataset.l=TIME.live;nb.classList.toggle('on',TIME.live);nb.title=TIME.live?'正在跟随现在的时间':'回到现在的时间';nb.setAttribute('aria-label',nb.title);setIcon(nb.querySelector('.ic'),TIME.live?'clock':'back');}}
 $('tbRange').addEventListener('input',e=>{TIME.live=false;todTarget=null;tod=+e.target.value;updTimebar();});
 $('tbNow').onclick=()=>{TIME.live=true;todTarget=null;tod=realTod();updTimebar(true);toast('🕒 回到现在的时间：'+fmtTod(tod));};
 const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -3459,30 +3472,43 @@ function todLabel(t){return t<5.5?'🌙 深夜':t<8?'🌅 清晨':t<11?'☀️ �
 /* ---------- 天气：晴 / 多云 / 雨（冬天是雪）；隔 6~18 分钟换一次，网页版可以按 W 换 ---------- */
 const WX_LABEL={clear:['☀️','晴天'],cloudy:['⛅','多云'],rain:['🌧️','下雨'],snow:['❄️','下雪']};
 const isWinter=()=>[11,0,1].includes(new Date().getMonth());
-const WX={kind:'clear',until:0,snow:0,p:0,dim:0,real:null,inten:1,manualUntil:0};
+const WX={kind:'clear',until:0,snow:0,p:0,dim:0,real:null,inten:1};
+/* 手动天气存在 FLAGS.wxSet={on,kind,k}（k=大小 0~1），跟存档同步，网页和壁纸一致；on 为假就跟随实时 */
+const wxManual=()=>{const c=FLAGS.wxSet;return c&&c.on&&WX_LABEL[c.kind]?c:null;};
 if(SAVE?.wx&&SAVE.wx.until>Date.now()){WX.kind=SAVE.wx.kind;WX.until=SAVE.wx.until;WX.snow=SAVE.wx.snow||0;}else setWeather('clear',true);/* 先晴着，等实时天气回来再换 */
 /* 实时天气：本地服务每 15 分钟查一次杭州的真实天气（Open-Meteo），页面 5 分钟问一次；查不到就退回随机天气 */
 async function fetchRealWeather(first){if(SYNC.off&&!first)return;
   try{const r=await fetch('/api/weather',{cache:'no-store'});if(!r.ok)return;const w=await r.json();if(!w.ok||!WX_LABEL[w.kind])return;
     WX.real=w;WX.inten=w.kind==='rain'||w.kind==='snow'?(w.inten||1):1;
-    if(Date.now()<WX.manualUntil)return;// 网页版正在手动预览别的天气
+    if(wxManual()){updWxButton();return;}/* 手动天气优先，实时数据只更新面板上的显示 */
     WX.until=Date.now()+20*60000;if(w.kind!==WX.kind)setWeather(w.kind,!!first,true);else updWxButton();}catch(e){}}
-function updWxButton(){const k=WX.kind,r=WX.real;setIcon($('wxIc'),{clear:'sun',cloudy:'cloud',rain:'rain',snow:'snow'}[k]);$('wxLb').textContent=r&&k===r.kind&&r.label?r.label:WX_LABEL[k][1];}
+function updWxButton(){const k=WX.kind,r=WX.real,m=wxManual(),ic={clear:'sun',cloudy:'cloud',rain:'rain',snow:'snow'}[k];setIcon($('wxIc'),k==='clear'&&night?'moon':ic);
+  $('wxLb').textContent=m?WX_LABEL[k][1]:(r&&k===r.kind?`${r.label||WX_LABEL[k][1]} ${Math.round(r.temp)}°`:WX_LABEL[k][1]);$('wxBtn').classList.toggle('manual',!!m);
+  $('wxAuto').classList.toggle('on',!m);$('wxReal').textContent=r?`${r.city||''} ${r.label||WX_LABEL[r.kind][1]} ${Math.round(r.temp)}°C`:'暂时查不到';
+  document.querySelectorAll('[data-wx]').forEach(b=>b.classList.toggle('on',!!m&&b.dataset.wx===m.kind));
+  const amt=m&&m.kind!=='clear';$('wxAmt').classList.toggle('show',!!amt);if(amt){$('wxAmtLb').textContent={cloudy:'云量',rain:'雨势',snow:'雪势'}[m.kind];if(document.activeElement!==$('wxK'))$('wxK').value=m.k;$('wxKv').textContent=m.k<.34?'小':m.k<.7?'中':'大';}}
+function setWxManual(kind,k){const o=FLAGS.wxSet||{};FLAGS.wxSet={on:!!kind,kind:kind||o.kind||'clear',k:k??o.k??.6};if(!kind)WX.until=0;wxFollow(false);updWxButton();saveGame();}
+/* 手动时按设置走；其余照旧（实时 → 查不到才随机） */
+function wxFollow(quiet){const m=wxManual();if(m){WX.until=Date.now()+60000;if(WX.kind!==m.kind)setWeather(m.kind,quiet,true);WX.auto=false;return;}
+  if(WX.auto===false){WX.auto=true;WX.until=0;}
+  if(Date.now()>WX.until){if(WX.real&&Date.now()-WX.real.fetched<3600000){WX.until=Date.now()+20*60000;if(WX.kind!==WX.real.kind)setWeather(WX.real.kind,quiet,true);}else pickWeather(quiet);updWxButton();}}
+const wxAmount=()=>{const m=wxManual();return m?.25+.75*m.k:WX.inten;};
 fetchRealWeather(true);setInterval(()=>fetchRealWeather(false),5*60000);
 function pickWeather(quiet){const r=Math.random(),pre=isWinter()?'snow':'rain';setWeather(r<.5?'clear':r<.75?'cloudy':pre,quiet);}
 function setWeather(k,quiet,keepUntil){const prev=WX.kind;WX.kind=k;if(!keepUntil)WX.until=Date.now()+rand(6,18)*60000;WX.rainNoted=false;
   updWxButton();
   if(!quiet&&prev!==k){toast(`${WX_LABEL[k][0]} ${k==='rain'?'下雨啦，在外面的毛孩子要往家跑了':k==='snow'?'下雪啦！狗狗们要疯了':k==='cloudy'?'云多起来了':'天晴了'}`);
-    if(k==='rain'||k==='snow')diary(k==='rain'?'下了一场雨，毛孩子们都躲回了屋里。':'下雪了，院子慢慢白了起来。','weather');}}
-const WX_ORDER=['clear','cloudy',isWinter()?'snow':'rain'];
-function cycleWeather(){WX.manualUntil=Date.now()+10*60000;setWeather(WX_ORDER[(WX_ORDER.indexOf(WX.kind)+1)%WX_ORDER.length],false,true);WX.until=WX.manualUntil;if(WX.real)toast('（预览 10 分钟，之后回到杭州的实时天气）');}
+    if((k==='rain'||k==='snow')&&!wxManual())diary(k==='rain'?'下了一场雨，毛孩子们都躲回了屋里。':'下雪了，院子慢慢白了起来。','weather');}}
+/* 按 W 依次切：实时 → 晴 → 多云 → 雨 → 雪 → 实时 */
+const WX_ORDER=['','clear','cloudy','rain','snow'];
+function cycleWeather(){const m=wxManual(),k=WX_ORDER[(WX_ORDER.indexOf(m?m.kind:'')+1)%WX_ORDER.length];setWxManual(k);if(!k)toast('🌤️ 天气回到实时');}
 // 雨丝 / 雪花：围着镜头目标的一大块空间循环下落；屋子上方当作有屋顶，不往屋里落
-const PRECIP_N=2600,precipBox={w:110,h:34};
+const PRECIP_N=6500,precipBox={w:110,h:34};
 const rainGeo=new THREE.BufferGeometry(),rainPos=new Float32Array(PRECIP_N*6);rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
 const rainMesh=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xc4d8ea,transparent:true,opacity:0,depthWrite:false}));rainMesh.frustumCulled=false;scene.add(rainMesh);
 const snowTex=canvasTex(64,64,g=>{const gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.5,'rgba(255,255,255,.8)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);});
 const snowGeo=new THREE.BufferGeometry(),snowPos=new Float32Array(PRECIP_N*3);snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
-const snowMesh=new THREE.Points(snowGeo,new THREE.PointsMaterial({map:snowTex,size:.32,transparent:true,opacity:0,depthWrite:false,color:0xffffff}));snowMesh.frustumCulled=false;scene.add(snowMesh);
+const snowMesh=new THREE.Points(snowGeo,new THREE.PointsMaterial({map:snowTex,size:.5,transparent:true,opacity:0,depthWrite:false,color:0xffffff}));snowMesh.frustumCulled=false;scene.add(snowMesh);
 const precipSeed=new Float32Array(PRECIP_N*3);
 function precipSpot(i,c,top){let x,z;do{x=c.x+rand(-precipBox.w/2,precipBox.w/2);z=c.z+rand(-precipBox.w/2,precipBox.w/2);}while(x>-11.6&&x<11.6&&z>-8.6&&z<8.6);
   precipSeed[i*3]=x;precipSeed[i*3+1]=top?GY+precipBox.h:rand(GY,GY+precipBox.h);precipSeed[i*3+2]=z;}
@@ -3509,27 +3535,28 @@ function updSky(dt){
   TIME.uiT-=dt;if(!WP&&TIME.uiT<=0){TIME.uiT=.2;updTimebar();}
   else if(todTarget!=null){const d=((todTarget-tod)%24+24)%24;const st=Math.min(d,dt*2.4);tod=(tod+st)%24;if(d<.01)todTarget=null;}
   const k=nightOf(tod),du=duskOf(tod);nightT=k;
-  const n=k>.5;if(n!==night){night=n;document.body.classList.toggle('night',n);setIcon($('nightIc'),n?'sun':'moon');$('nightLb').textContent=n?'白天':'入夜';}
+  const n=k>.5;if(n!==night){night=n;document.body.classList.toggle('night',n);setIcon($('nightIc'),n?'sun':'moon');$('nightLb').textContent=n?'白天':'入夜';updWxButton();}
   // 天气
-  if(Date.now()>WX.until){if(WX.real&&Date.now()-WX.real.fetched<3600000){WX.manualUntil=0;WX.until=Date.now()+20*60000;if(WX.kind!==WX.real.kind)setWeather(WX.real.kind,false,true);}else pickWeather(false);}
-  const wet=WX.kind==='rain'||WX.kind==='snow';WX.p=damp(WX.p,wet?(Date.now()<WX.manualUntil?1:WX.inten):0,.6,dt);
-  WX.dim=damp(WX.dim,{clear:0,cloudy:.45,rain:.75,snow:.45}[WX.kind],.5,dt);
+  wxFollow(false);
+  const wet=WX.kind==='rain'||WX.kind==='snow';WX.p=damp(WX.p,wet?wxAmount():0,.6,dt);
+  {const m=wxManual();WX.dim=damp(WX.dim,m&&m.kind==='cloudy'?lerp(.2,.7,m.k):{clear:0,cloudy:.45,rain:.75,snow:.45}[WX.kind],.5,dt);}
   WX.snow=clamp(WX.snow+(WX.kind==='snow'?dt/80*WX.p:-dt/300),0,1);
   if(WX.snow>.6&&FLAGS.snowDay!==todayKey()){FLAGS.snowDay=todayKey();diary('院子被雪盖白了，狗狗们在雪地里打滚。','weather');autoPhoto('第一场雪');}
   updSun();applyLight(k,du*(1-WX.dim*.7),WX.dim,SUN.elK);
   scene.fog.color.copy(FOG_DAY).lerp(FOG_DUSK,du*(1-k*.6)*(1-WX.dim*.6)).lerp(FOG_CLOUD,WX.dim*(1-k)).lerp(FOG_NIGHT,k);
   SUNBEAM.on=k<.2&&WX.dim<.5&&SUN.el>THREE.MathUtils.degToRad(10);
   $('bgDusk').style.opacity=(du*(1-k*.6)*(1-WX.dim*.6)).toFixed(3);$('bgCloud').style.opacity=(WX.dim*(1-k)).toFixed(3);$('bgNight').style.opacity=k.toFixed(3);
-  {const r=WX.real,isReal=r&&r.kind===WX.kind&&Date.now()>=WX.manualUntil;$('chipTime').textContent=todLabel(tod)+(isReal?` · ${r.label||WX_LABEL[WX.kind][1]} ${Math.round(r.temp)}°C`:WX.kind!=='clear'?' · '+WX_LABEL[WX.kind][1]:'');}
+  $('chipTime').textContent=todLabel(tod);
   // 积雪：草地、树冠慢慢变白
   if(OUT.ground){const sn=WX.snow;OUT.ground.material.emissive.setRGB(1,1,1);OUT.ground.material.emissiveIntensity=sn*.55;OUT.ground.material.color.setRGB(1-sn*.15,1-sn*.1,1-sn*.05);
     for(const m of OUT.treeMats||[]){m.emissive.setRGB(1,1,1);m.emissiveIntensity=sn*.28;}}
   // 雨雪粒子
   const rainK=WX.kind==='rain'?WX.p:0,snowK=WX.kind==='snow'?WX.p:0,c=controls.target;
   rainMesh.visible=rainK>.01;snowMesh.visible=snowK>.01||(WX.kind!=='snow'&&WX.p>.01&&snowMesh.material.opacity>.01);
-  rainMesh.material.opacity=.42*rainK;snowMesh.material.opacity=.9*snowK;
+  /* 雨雪大小：主要靠数量，小雨是稀稀拉拉几丝，不是一大片淡淡的 */
+  rainMesh.material.opacity=.42*Math.min(1,rainK*2);snowMesh.material.opacity=.9*Math.min(1,snowK*2);const pn=Math.round(PRECIP_N*Math.pow(clamp(Math.max(rainK,snowK),.05,1),snowK>0?1:1.5));rainGeo.setDrawRange(0,pn*2);snowGeo.setDrawRange(0,pn);
   if(rainMesh.visible||snowMesh.visible){const vy=rainMesh.visible?34:2.6,t=performance.now()/1000;
-    for(let i=0;i<PRECIP_N;i++){let x=precipSeed[i*3],y=precipSeed[i*3+1]-vy*dt,z=precipSeed[i*3+2];
+    for(let i=0;i<pn;i++){let x=precipSeed[i*3],y=precipSeed[i*3+1]-vy*dt,z=precipSeed[i*3+2];
       if(y<GY||Math.abs(x-c.x)>precipBox.w/2+4||Math.abs(z-c.z)>precipBox.w/2+4){precipSpot(i,c,true);x=precipSeed[i*3];y=precipSeed[i*3+1];z=precipSeed[i*3+2];}
       else precipSeed[i*3+1]=y;
       if(rainMesh.visible){const j=i*6;rainPos[j]=x;rainPos[j+1]=y;rainPos[j+2]=z;rainPos[j+3]=x+.18;rainPos[j+4]=y+.9;rainPos[j+5]=z+.1;}
@@ -3683,6 +3710,13 @@ document.querySelectorAll('#settings [data-q]').forEach(b=>b.onclick=()=>{Sound.
 document.querySelectorAll('#settings [data-r]').forEach(b=>b.onclick=()=>{Sound.ensure();applyRes(b.dataset.r,true);updSettingsUI();toast(`分辨率已切到 ${RES_PRESETS[b.dataset.r].name}`);});
 addEventListener('pointerdown',e=>{if($('settings').classList.contains('show')&&!$('settings').contains(e.target)&&e.target!==$('setBtn')&&!$('setBtn').contains(e.target)){$('settings').classList.remove('show');$('setBtn').classList.remove('on');}},true);
 setInterval(()=>{if($('settings').classList.contains('show'))$('fpsNow').textContent=Math.round(QUALITY.fps);},500);
+// 天气面板
+function wxOpen(v){document.body.classList.toggle('wxOpen',v);$('wxPanel').classList.toggle('show',v);$('wxBtn').setAttribute('aria-expanded',v);if(v)updWxButton();}
+$('wxBtn').onclick=()=>wxOpen(!$('wxPanel').classList.contains('show'));
+$('wxAuto').onclick=()=>{if(!wxManual())return;setWxManual('');toast('🌤️ 天气回到实时');};
+document.querySelectorAll('[data-wx]').forEach(b=>b.onclick=()=>{Sound.ensure();setWxManual(b.dataset.wx);});
+$('wxK').addEventListener('input',e=>{const m=wxManual();if(m){m.k=+e.target.value;updWxButton();}});$('wxK').addEventListener('change',()=>saveGame());
+addEventListener('pointerdown',e=>{if(!$('wxPanel').contains(e.target)&&!$('wxBtn').contains(e.target))wxOpen(false);},true);
 // 宠物栏收起 / 展开：记在本机，下次打开保持
 function setSideFold(v){document.body.classList.toggle('sideFold',v);try{localStorage.setItem('pp_sideFold',v?'1':'0');}catch(e){}}
 $('sideFold').onclick=()=>setSideFold(true);$('sideTab').onclick=()=>setSideFold(false);
