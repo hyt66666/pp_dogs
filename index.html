@@ -4112,23 +4112,25 @@ const POST=(()=>{
   const pass=(mat,tgt)=>{quad.material=mat;renderer.setRenderTarget(tgt);renderer.render(fs,cam);};
   const _f=new THREE.Vector3();
   /* 光柱：从镜头沿视线走，每一步看这点晒不晒得到太阳（屋子用太阳的阴影贴图，树用 TREEMAP），晒得到就亮一点 */
-  const ray=new THREE.ShaderMaterial({uniforms:{tZ:{value:null},tS:{value:null},uSMat:{value:new THREE.Matrix4()},uInv:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSun:{value:new THREE.Vector3()},uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat,uDM:TREEMAP.u.uDM,uDMat:TREEMAP.u.uDMat},vertexShader:VS,
+  const ray=new THREE.ShaderMaterial({uniforms:{uPad:{value:8},uThin:{value:1},tZ:{value:null},tS:{value:null},uSMat:{value:new THREE.Matrix4()},uInv:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSun:{value:new THREE.Vector3()},uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat,uDM:TREEMAP.u.uDM,uDMat:TREEMAP.u.uDMat},vertexShader:VS,
     fragmentShader:`#include <packing>
-      uniform sampler2D tZ,tS,uTM,uDM;uniform mat4 uSMat,uInv,uTMat,uDMat;uniform vec3 uCam,uSun;varying vec2 vUv;
+      uniform sampler2D tZ,tS,uTM,uDM;uniform mat4 uSMat,uInv,uTMat,uDMat;uniform vec3 uCam,uSun;uniform float uPad,uThin;varying vec2 vUv;
       float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
       float lit(vec3 p){vec3 a=(uSMat*vec4(p,1.)).xyz;float l=1.;if(a.x>0.&&a.x<1.&&a.y>0.&&a.y<1.&&a.z<1.)l=step(a.z-.001,unpackRGBAToDepth(texture2D(tS,a.xy)));
         if(l<.5)return 0.;vec3 b=(uTMat*vec4(p,1.)).xyz;if(b.x>0.&&b.x<1.&&b.y>0.&&b.y<1.)l*=step(b.z-.0008,texture2D(uTM,b.xy).x);
         b=(uDMat*vec4(p,1.)).xyz;if(b.x>0.&&b.x<1.&&b.y>0.&&b.y<1.)l*=step(b.z-.0008,texture2D(uDM,b.xy).x);return l;}
       void main(){float z=texture2D(tZ,vUv).x;vec4 h=uInv*vec4(vUv*2.-1.,z*2.-1.,1.);vec3 w=h.xyz/h.w,d=w-uCam;float L=length(d);d/=L;
-        float top=${(20).toFixed(1)},bot=${GY.toFixed(3)},t0=0.,t1=min(L,190.);
+        float top=${(20).toFixed(1)},bot=${GY.toFixed(3)},t0=0.,t1=min(L+uPad,190.);/* 往物体后面多走一段：宠物、家具挡在地板前面视线会短一截，不补上就比周围亮，整只像蒙着雾在发光 */
         if(abs(d.y)>1e-4){float a=(top-uCam.y)/d.y,b=(bot-uCam.y)/d.y;t0=max(t0,min(a,b));t1=min(t1,max(a,b));}else if(uCam.y>top)t1=-1.;
+        /* 高处的树顶、恐龙前面只隔着一小段空气，按实际穿过的比例减淡，不然也会泛白 */
+        float full=190.;if(d.y<-1e-4)full=min(190.,(bot-uCam.y)/d.y);float thin=clamp((t1-t0)/max(full-t0,1e-3),0.,1.);thin*=thin*uThin+1.-uThin;
         if(t1<=t0){gl_FragColor=vec4(0.);return;}
         const int N=44;float st=(t1-t0)/float(N),t=t0+st*ign(gl_FragCoord.xy),s=0.;
         float W=0.;for(int i=0;i<N;i++){vec3 p=uCam+d*t;float q=exp(-max(p.y-bot,0.)*.09);s+=lit(p)*q;W+=q;t+=st;}
         float mu=max(dot(d,uSun),0.),ph=.6+.9*pow(mu,3.);
-        gl_FragColor=vec4(s/max(W,1e-4),(1.-exp(-W*st*.06))*ph,0.,1.);}`,depthTest:false,depthWrite:false,toneMapped:false});
+        gl_FragColor=vec4(s/max(W,1e-4),(1.-exp(-W*st*.06))*ph*thin,0.,1.);}`,depthTest:false,depthWrite:false,toneMapped:false});
   let r1=null,r2=null,r3=null,r4=null;const _sz=[],_rc=new THREE.Color();
-  function hideFx(){_sz.length=0;scene.traverse(o=>{if(o.isMesh&&o.visible&&!Array.isArray(o.material)&&o.material.transparent&&!o.material.depthWrite&&o!==OUT.ground&&o!==OUT.water){o.visible=false;_sz.push(o);}});}
+  function hideFx(){_sz.length=0;scene.traverse(o=>{if(o.isSprite&&o.visible){o.visible=false;_sz.push(o);}/* 爱心、感叹号这类贴片不算遮蔽，不然变成灰方块 */else if(o.isMesh&&o.visible&&!Array.isArray(o.material)&&o.material.transparent&&!o.material.depthWrite&&o!==OUT.ground&&o!==OUT.water){o.visible=false;_sz.push(o);}});}
   let gtao=null;
   /* 遮蔽在小画布上算，放大时比较深度，只取和当前像素同一个面上的邻居，轮廓不会糊出一圈 */
   const aoMix=new THREE.ShaderMaterial({uniforms:{tD:{value:null},tA:{value:null},tZ:{value:null},uRes:{value:new THREE.Vector2()},uNF:{value:new THREE.Vector2()},uK:{value:.85}},vertexShader:VS,
@@ -4141,7 +4143,7 @@ const POST=(()=>{
   function sizeAO(w,h){const k=QUALITY.p.aoK||1,aw=Math.ceil(w*k),ah=Math.ceil(h*k),G=gtao;if(G.width===w&&G.height===h&&G.gtaoRenderTarget.width===aw&&G.gtaoRenderTarget.height===ah)return;
     if(G.width!==w||G.height!==h)resizeRT(G.normalRenderTarget,w,h);G.setSize(w,h);G.gtaoRenderTarget.setSize(aw,ah);G.pdRenderTarget.setSize(aw,ah);G.gtaoMaterial.uniforms.resolution.value.set(aw,ah);G.pdMaterial.uniforms.resolution.value.set(aw,ah);
     G.updatePdMaterial({radius:Math.max(6*k,3.5)});aoMix.uniforms.uRes.value.set(aw,ah);}
-  const P={on:true,get gtao(){return gtao;},tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
+  const P={on:true,get gtao(){return gtao;},ray,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       if(QUALITY.p.tree){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
       if(QUALITY.p.soft)SUNMASK.update();
