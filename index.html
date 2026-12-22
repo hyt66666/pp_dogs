@@ -842,22 +842,37 @@ const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:5120,sh
   mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2560,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:15,tree:[8,14],treeMap:2048,treeEvery:3},
   low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false,lod:true}};
 const RES_PRESETS={full:{name:'100%',k:1},r75:{name:'75%',k:.75},r50:{name:'50%',k:.5}};
-/* 流畅档专用：骨骼网格换成精简过的索引（顶点数据共用，切回别的档位原样还原），长毛只留 3 层。
-   低配电脑卡在顶点和绘制次数上，不在像素上，所以光降分辨率没用 */
-const LOD={on:false,lib:null,low:new WeakMap(),timer:0};
-function lodSkins(){const l=[];scene.traverse(o=>{if(o.isSkinnedMesh&&o.geometry.index)l.push(o.geometry);});return l;}
-function lodSimplify(g){const ix=g.index,P=g.attributes.position,n=P.count,ps=new Float32Array(n*3);for(let i=0;i<n;i++){ps[i*3]=P.getX(i);ps[i*3+1]=P.getY(i);ps[i*3+2]=P.getZ(i);}
-  const t=Math.floor(Math.min(ix.count*.3,7500*3)/3)*3,[q]=LOD.lib.simplify(new Uint32Array(ix.array),ps,3,t,.03);
-  return q.length&&q.length<ix.count?new THREE.BufferAttribute(n>65535?q:new Uint16Array(q),1):ix;}
-function lodApply(){clearTimeout(LOD.timer);const on=LOD.on=!!QUALITY.p.lod;
-  scene.traverse(o=>{if(o.userData.shell!=null)o.visible=!on||o.userData.shell%3===2;});
+/* 动物和恐龙按屏幕上的大小选面数（所有画质）：meshoptimizer 算出几级精简网格和每级的最大偏差（世界单位），
+   偏差投到屏幕上不到 0.3 个像素才用（放到 0.5 时近看耳尖明暗会起棱），所以看不出区别；凑近了自动换回原网格。流畅档放宽到 1.2 像素，而且最多用 1/4 面数。
+   各级只是索引不同，顶点数据共用；一个物件一套，互不影响 */
+const LOD={lib:null,wait:null,sets:new WeakMap(),q:[],timer:0,ratios:[.5,.25,.12,.06],px:.3,off:false};
+function lodSet(ix,geo){let S=LOD.sets.get(ix);if(!S){S={lv:[],geo,ix,geos:new WeakMap()};LOD.sets.set(ix,S);LOD.q.push(S);lodPump();}return S;}
+function lodPump(){if(LOD.timer||!LOD.q.length)return;
+  if(!LOD.lib){if(!LOD.wait)LOD.wait=import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js').then(async m=>{await m.MeshoptSimplifier.ready;LOD.lib=m.MeshoptSimplifier;lodPump();}).catch(e=>console.warn('网格精简库没加载到，先用原网格',e));return;}
+  /* 一次只算一级，摊开算，别让画面卡住 */
+  LOD.timer=setTimeout(()=>{LOD.timer=0;const S=LOD.q[0],P=S.geo.attributes.position,n=P.count,k=S.lv.length;
+    if(!S.ps){S.ps=new Float32Array(n*3);for(let i=0;i<n;i++){S.ps[i*3]=P.getX(i);S.ps[i*3+1]=P.getY(i);S.ps[i*3+2]=P.getZ(i);}S.src=new Uint32Array(S.ix.array);}
+    const [q,err]=LOD.lib.simplify(S.src,S.ps,3,Math.floor(S.ix.count*LOD.ratios[k]/3)*3,.1,['ErrorAbsolute']);
+    const prev=k?S.lv[k-1].ix.count:S.ix.count,ok=q.length&&q.length<prev*.9;if(ok)S.lv.push({ix:new THREE.BufferAttribute(n>65535?q:new Uint16Array(q),1),err});
+    if(!ok||S.lv.length>=LOD.ratios.length){S.ps=S.src=S.geo=null;LOD.q.shift();}
+    lodPump();},40);}
+function lodGeo(base,S,k){if(!k)return base;let l=S.geos.get(base);if(!l)S.geos.set(base,l=[]);if(!l[k]){const g=l[k]=new THREE.BufferGeometry();for(const n in base.attributes)g.setAttribute(n,base.attributes[n]);g.setIndex(S.lv[k-1].ix);g.boundingSphere=base.boundingSphere;g.boundingBox=base.boundingBox;}return l[k];}
+/* pu：这只动物离镜头最近的地方，1 个模型单位有多少像素；Infinity = 用原网格 */
+function lodSetPx(o,pu){const L=o.lodM||(o.lodM=(()=>{const a=[];o.root.traverse(m=>{if(m.userData.shell!=null||(m.isSkinnedMesh&&m.geometry.index&&m.geometry.index.count>6000))a.push({m,base:m.geometry,sk:m.isSkinnedMesh,sh:m.userData.shell,k:0});});return a;})()),low=QUALITY.p.lod&&pu<1e9;
+  /* 毛层：离远了着色器本来就会把外层整层丢掉（见 makeShellMats 的 cov），再远只剩第 4 层看得见，其余不用画 */
+  const x=clamp((FUR_DEN*.8/pu-.45)/.85,0,1),f=x*x*(3-2*x),tm=f>0?(.5/f+.05)/1.25:9;
+  for(const e of L){if(e.sh!=null){const v=f>=1?e.sh===3:(e.sh+1)/FUR_N<=tm+1e-3&&(!low||e.sh%3===2);if(e.m.visible!==v)e.m.visible=v;if(!v)continue;}
+    if(!e.sk)continue;const S=lodSet(e.base.index,e.base),lim=low?1.2:LOD.px;let k=0;
+    for(let i=S.lv.length;i>0;i--)if(S.lv[i-1].err*pu<lim*(i>e.k?.85:1)){k=i;break;}/* 往粗换要更宽裕一点，免得在边界来回跳 */
+    if(low)k=Math.max(k,Math.min(2,S.lv.length));if(k!==e.k){e.k=k;e.m.geometry=lodGeo(e.base,S,k);}}}
+const _lv=new THREE.Vector3(),_ls=new THREE.Vector3();
+function lodUpdate(cam,h){const K=h/2/Math.tan(cam.fov*Math.PI/360)*cam.zoom;
+  for(const l of [pets,OUT.dinos])for(const o of l){if(!o.root.visible)continue;_ls.setFromMatrixScale(o.root.matrixWorld);const sc=Math.max(_ls.x,_ls.y,_ls.z);
+    if(o.lodR==null){let r=0;o.root.traverse(m=>{if(m.isSkinnedMesh&&m.geometry.boundingSphere)r=Math.max(r,m.geometry.boundingSphere.center.length()+m.geometry.boundingSphere.radius);});o.lodR=r||1;}
+    const d=Math.max(cam.near,_lv.setFromMatrixPosition(cam.matrixWorld).distanceTo(o.root.position)-o.lodR*sc);lodSetPx(o,LOD.off?1e12:K*sc/d);}}
+function lodApply(){const on=!!QUALITY.p.lod;
   /* 锦鲤、青蛙、蜻蜓、松鼠、鸭子的影子只有几个像素，流畅档不画 */
-  for(const l of [LIFE.koi,WILD.frogs,WILD.dfs,WILD.sqs,OUT.floaties])for(const it of l||[])(it.g||it.m).traverse(o=>{if(!o.isMesh)return;if(on){if(o.castShadow){o.userData.cs=1;o.castShadow=false;}}else if(o.userData.cs){o.castShadow=true;delete o.userData.cs;}});
-  if(!on){for(const g of lodSkins())if(g.userData.fullIndex){g.setIndex(g.userData.fullIndex);delete g.userData.fullIndex;}return;}
-  if(!LOD.lib){if(!LOD.wait)LOD.wait=import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js').then(async m=>{await m.MeshoptSimplifier.ready;LOD.lib=m.MeshoptSimplifier;if(LOD.on)lodApply();}).catch(e=>{LOD.wait=null;console.warn('网格精简库没加载到，流畅档先用原网格',e);});return;}
-  /* 一次只算一个，免得切档时卡一下；算过的直接复用 */
-  const step=()=>{if(!LOD.on)return;for(const g of lodSkins()){if(g.userData.fullIndex||g.index.count<9000)continue;const f=g.index;let q=LOD.low.get(f),fresh=!q;if(!q)LOD.low.set(f,q=lodSimplify(g));g.userData.fullIndex=f;g.setIndex(q);if(fresh){LOD.timer=setTimeout(step,30);return;}}};
-  step();}
+  for(const l of [LIFE.koi,WILD.frogs,WILD.dfs,WILD.sqs,OUT.floaties])for(const it of l||[])(it.g||it.m).traverse(o=>{if(!o.isMesh)return;if(on){if(o.castShadow){o.userData.cs=1;o.castShadow=false;}}else if(o.userData.cs){o.castShadow=true;delete o.userData.cs;}});}
 const QUALITY={level:'high',res:'full',p:Q_PRESETS.high,frame:0,fps:60,lastT:performance.now(),aoPass:false};
 const OUT={water:null,pond:null,floaties:[],dinos:[],obst:[],ripples:[],pads:[],reedTips:[]};
 function om(geo,mat,x=0,y=0,z=0,parent=scene,cast=false){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);(OUT.meshes||(OUT.meshes=[])).push(m);return m;}
@@ -2480,7 +2495,7 @@ class Pet{
     this.likes=shuffle(LIKES[this.sp.voice]).slice(0,3);this.hates=shuffle(HATES[this.sp.voice]).slice(0,2);this.bio=BIO[trait];
     this.affection=rand(20,50);this.pats=0;this.treats=0;this.hidden=false;
     this.root=new THREE.Group();this.root.userData.pet=this;this.root.scale.setScalar(this.size);
-    this.build();scene.add(this.root);if(QUALITY.p.lod)lodApply();
+    this.build();scene.add(this.root);
     this.pos=this.root.position;if(pos)this.pos.copy(pos);
     this.heading=rand(-Math.PI,Math.PI);
     this.needs={hunger:rand(50,85),energy:rand(55,95),joy:rand(55,85)};
@@ -4032,7 +4047,7 @@ function renderPortrait(){
   const tgt=V3(p.pos.x,p.pos.y+(p.hip+(p.voice==='bunny'?.32:.22))*p.size,p.pos.z);
   portraitCam.position.copy(p.pos).add(pOff);portraitCam.lookAt(tgt);
   const hid=[];for(const o of pets)if(o!==p&&o.root.visible&&o.pos.distanceTo(p.pos)<1.6){o.root.visible=false;hid.push(o);}
-  ring.visible=false;pRenderer.render(scene,portraitCam);hid.forEach(o=>o.root.visible=true);
+  lodSetPx(detailPet,1e12);/* 特写用原网格 */ring.visible=false;pRenderer.render(scene,portraitCam);hid.forEach(o=>o.root.visible=true);
 }
 
 /* =====================================================================
@@ -4198,7 +4213,7 @@ const POST=(()=>{
     if(G.width!==w||G.height!==h)resizeRT(G.normalRenderTarget,w,h);G.setSize(w,h);G.gtaoRenderTarget.setSize(aw,ah);G.pdRenderTarget.setSize(aw,ah);G.gtaoMaterial.uniforms.resolution.value.set(aw,ah);G.pdMaterial.uniforms.resolution.value.set(aw,ah);
     G.updatePdMaterial({radius:Math.max(6*k,3.5)});aoMix.uniforms.uRes.value.set(aw,ah);}
   const P={on:true,get gtao(){return gtao;},ray,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,get rayK(){return rayStrength();},
-    render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
+    render(){lodUpdate(camera,renderer.domElement.height);if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       if(QUALITY.p.tree){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
       if(QUALITY.p.soft)SUNMASK.update();
       ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
@@ -4340,7 +4355,7 @@ if(WP){
 }
 /* 快进宠物（测试用，不渲染） */
 function simPets(dt,t){updYard(dt,t);for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
-window.__cafe={LOD,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={LOD,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
