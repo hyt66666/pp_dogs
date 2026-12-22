@@ -397,8 +397,8 @@ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,stencil:true})
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-/* 软阴影（PCSS，只有「极致」用）：先在附近找挡光的东西离得多远，越远影子边缘越虚。
-   做法是替换 three 的 PCF 分支；其他画质用 PCFSoft，不受影响。SUN_EXT 要跟 sun.shadow.camera 的范围一致 */
+/* 软阴影（PCSS，均衡 / 高清 / 极致用，跟树影 treeShade 同一套规律和比例；shadowRadius 借来传采样数）：先在附近找挡光的东西离得多远，越远影子边缘越虚。
+   做法是替换 three 的 PCF 分支；流畅用 PCFSoft，不受影响。SUN_EXT 要跟 sun.shadow.camera 的范围一致 */
 const SOFT_GLSL=`
   float ppIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
   vec2 ppVogel(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
@@ -408,7 +408,7 @@ const SOFT_GLSL=`
   const z0='float shadow = 1.0;',zi=ch.indexOf(z0,fn);
   if(i0>0&&i1>i0&&fn>0&&zi>0&&zi<i0){
     ch=ch.slice(0,i0)+`#if defined( SHADOWMAP_TYPE_PCF )
-      shadow = ppPCSS( shadowMap, shadowCoord.xyz, ppGrad );
+      shadow = ppPCSS( shadowMap, shadowCoord.xyz, ppGrad, shadowRadius );
     `+ch.slice(i1);
     ch=ch.slice(0,zi)+`float shadow = 1.0;
       #if defined( SHADOWMAP_TYPE_PCF )
@@ -419,12 +419,14 @@ const SOFT_GLSL=`
       #endif`+ch.slice(zi+z0.length);
     ch=ch.slice(0,fn)+`#if defined( SHADOWMAP_TYPE_PCF )
       ${SOFT_GLSL}
-      float ppPCSS(sampler2D sm,vec3 c,vec2 g){const vec3 E=${SUN_EXT};float phi=ppIGN(gl_FragCoord.xy)*6.2831853,sum=0.,cnt=0.;
-        for(int i=0;i<22;i++){vec2 o=ppVogel(i,22.,phi)*1.3/E.xy;float z=unpackRGBAToDepth(texture2D(sm,c.xy+o)),r=c.z+dot(g,o);if(z<r-.0006){sum+=r-z;cnt+=1.;}}
-        if(cnt<.5)return 1.;
-        float w=clamp(sum/cnt*E.z*.075,.03,1.3),lit=0.;
-        for(int i=0;i<40;i++){vec2 o=ppVogel(i,40.,phi)*w/E.xy;lit+=step(c.z+dot(g,o)-.0004,unpackRGBAToDepth(texture2D(sm,c.xy+o)));}
-        return lit/40.;}
+      float ppPCSS(sampler2D sm,vec3 c,vec2 g,float n){const vec3 E=${SUN_EXT};float phi=ppIGN(gl_FragCoord.xy)*6.2831853,sum=0.,wt=0.,m=floor(n*.6);
+        /* 越靠中心采样越密、第一个是正中心，桌腿灯杆这种细东西才不会漏；离得近的挡光物影响范围小、权重大 */
+        for(int i=0;i<20;i++){if(float(i)>=m)break;float t=float(i)*2.39996323+phi,R=1.5*pow(float(i)/m,1.7);vec2 o=vec2(cos(t),sin(t))*R/E.xy;
+          float h=(c.z+dot(g,o)-unpackRGBAToDepth(texture2D(sm,c.xy+o)))*E.z;if(h>.05&&R<h*.075+.1){float k=1./(h+.35);sum+=h*k;wt+=k;}}
+        if(wt<=0.)return 1.;
+        float h=sum/wt,w=clamp(h*.062,.028,1.4),lit=0.;
+        for(int i=0;i<34;i++){if(float(i)>=n)break;vec2 o=ppVogel(i,n,phi)*w/E.xy;lit+=step(c.z+dot(g,o)-.0004,unpackRGBAToDepth(texture2D(sm,c.xy+o)));}
+        lit/=n;return lit+(1.-lit)*.3*smoothstep(0.,10.,h);}
     #endif
     `+ch.slice(fn);
     THREE.ShaderChunk.shadowmap_pars_fragment=ch;
@@ -768,9 +770,9 @@ const TREEMAP={W:110,far:420,rt:null,cam:null,dcam:null,sc:null,mat:null,
     renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;
     T.u.uTMat.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(T.cam.projectionMatrix).multiply(T.cam.matrixWorldInverse);}};
 /* 画质档位（见 applyQuality） */
-const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true,soft:true,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
-  high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,tree:[12,20],treeMap:4096,treeEvery:2},
-  mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,tree:[8,14],treeMap:2048,treeEvery:3},
+const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true,soft:34,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
+  high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:22,tree:[12,20],treeMap:4096,treeEvery:2},
+  mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:15,tree:[8,14],treeMap:2048,treeEvery:3},
   low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false}};
 const RES_PRESETS={full:{name:'100%',k:1},r75:{name:'75%',k:.75},r50:{name:'50%',k:.5}};
 const QUALITY={level:'high',res:'full',p:Q_PRESETS.high,frame:0,fps:60,lastT:performance.now(),aoPass:false};
@@ -856,11 +858,11 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   for(const src of [trunks,cones,balls]){const sh=new THREE.InstancedMesh(src.geometry,tsm,src.count);sh.instanceMatrix=src.instanceMatrix;sh.count=src.count;sh.frustumCulled=false;sh.renderOrder=1;scene.add(sh);(OUT.treeShadows||(OUT.treeShadows=[])).push(sh);(OUT.treeSrc||(OUT.treeSrc=[])).push(src);}
   {const g=new THREE.PlaneGeometry(2,2);g.rotateX(-Math.PI/2);const tex=canvasTex(128,128,c=>{const gr=c.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.2,'rgba(255,255,255,1)');gr.addColorStop(.3,'rgba(255,255,255,.62)');gr.addColorStop(.52,'rgba(255,255,255,.24)');gr.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=gr;c.fillRect(0,0,128,128);});
     const T=TREES.filter(t=>Math.abs(hillY(t.x,t.z)-GY)<.1),m=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial({map:tex,color:0x1d2b12,transparent:true,opacity:.6,depthWrite:false}),T.length);
-    T.forEach((t,i)=>{const s=(t.r-.4)/.32;dm.position.set(t.x,GY+.02,t.z);dm.rotation.set(0,0,0);dm.scale.set(s*1.3,1,s*1.3);dm.updateMatrix();m.setMatrixAt(i,dm.matrix);});m.frustumCulled=false;m.renderOrder=1;scene.add(m);OUT.treeFoot=m;}
+    T.forEach((t,i)=>{const s=(t.r-.4)/.32;dm.position.set(t.x,GY+.02,t.z);dm.rotation.set(0,0,0);dm.scale.set(s*1.3,1,s*1.3);dm.updateMatrix();m.setMatrixAt(i,dm.matrix);});m.frustumCulled=false;m.renderOrder=1;scene.add(m);OUT.treeFoot=m;OUT.foot=[];}
 
   // ---------- 屋前灌木、小花、踏脚石、路灯 ----------
   const bushM=[std(0x6fb46b,{roughness:1}),std(0x5aa25e,{roughness:1}),std(0x82c27a,{roughness:1})];
-  const bush=(x,z,s)=>{const g=new THREE.Group();g.position.set(x,GY,z);scene.add(g);OUT.obst.push({x,z,r:.55*s});
+  const bush=(x,z,s)=>{OUT.foot.push([x,z,1.15*s]);const g=new THREE.Group();g.position.set(x,GY,z);scene.add(g);OUT.obst.push({x,z,r:.55*s});
     for(let i=0;i<4;i++){const b=om(new THREE.IcosahedronGeometry(.55,1),pick(bushM),rand(-.45,.45),.4+rand(0,.2),rand(-.3,.3),g);b.scale.setScalar(rand(.7,1.1)*s);}
     if(Math.random()<.6)for(let i=0;i<5;i++)om(new THREE.SphereGeometry(.09,8,6),std(pick([0xff8fab,0xffd27a,0xffffff,0xcdb8e6])),rand(-.6,.6),rand(.6,1.0)*s,rand(-.4,.4),g);};
   for(let x=-10.5;x<=10.5;x+=rand(1.6,2.4))if(Math.abs(x-2.6)>1.4)bush(x,9.35+rand(-.15,.2),rand(.85,1.15));
@@ -927,7 +929,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   const PIER_A=2.25;
   const CL=[.15,1.05,3.0,3.75,4.6,5.5];
   CL.forEach((c,ci)=>{const n=4+Math.floor(rand(0,4));for(let i=0;i<n;i++){const big=i===0,a=c+rand(-.16,.16)*(big?.3:1),k=big?rand(1.02,1.1):rand(.97,1.16),[x,z]=onRim(a,k),s=big?rand(.6,.95):i<3?rand(.28,.48):rand(.12,.22);
-    const r=om(pick(rockG),Math.random()<.22?mossM:pick(rockM),x,GY+s*.22,z);r.scale.set(s*rand(1,1.45),s*rand(.5,.75),s*rand(.9,1.3));r.rotation.set(rand(0,.3),rand(0,6.28),rand(0,.3));}});
+    const r=om(pick(rockG),Math.random()<.22?mossM:pick(rockM),x,GY+s*.22,z);r.scale.set(s*rand(1,1.45),s*rand(.5,.75),s*rand(.9,1.3));r.rotation.set(rand(0,.3),rand(0,6.28),rand(0,.3));if(k>1.02)OUT.foot.push([x,z,s*1.9]);}});
   for(let i=0;i<14;i++){const a=rand(0,6.28),[x,z]=onRim(a,rand(1.04,1.2)),s=rand(.08,.16);const r=om(rockG[1],pick(rockM),x,GY+.03,z);r.scale.set(s*1.3,s*.45,s);r.rotation.y=rand(0,6.28);}
   // 小木栈桥：从岸上伸进水里
   {const pw=std(0xb9895f,{roughness:.85}),pd=std(0x7a5a43,{roughness:.9}),g=new THREE.Group();const [x0,z0]=onRim(PIER_A,1.16),[x1,z1]=onRim(PIER_A,.8);
@@ -971,6 +973,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   duck(0xfff3c4,0);duck(0xffffff,1);duck(0xfff3c4,2);
 }
 buildOutdoor();
+{const T=OUT.treeFoot,m=new THREE.InstancedMesh(T.geometry,T.material,OUT.foot.length),d=new THREE.Object3D();OUT.foot.forEach(([x,z,r],i)=>{d.position.set(x,GY+.022,z);d.scale.set(r,1,r);d.updateMatrix();m.setMatrixAt(i,d.matrix);});m.frustumCulled=false;m.renderOrder=1;scene.add(m);}
 /* =====================================================================
    布景：院子里手动摆放 / 挪动 / 旋转 / 删除的摆件（路灯、长椅、花丛…），存进共享存档，网页和壁纸一致
    ===================================================================== */
@@ -1012,7 +1015,10 @@ const DECOR={items:[],tool:'move',ghost:null,ghostRot:0,ghostOk:false,sel:null,d
 const decorHitMat=new THREE.MeshBasicMaterial({visible:false});
 const decorRing=new THREE.Mesh(new THREE.RingGeometry(.85,1,48),new THREE.MeshBasicMaterial({color:0xff8a65,transparent:true,opacity:.9,depthWrite:false}));decorRing.rotation.x=-Math.PI/2;decorRing.visible=false;decorRing.renderOrder=3;scene.add(decorRing);
 function decorRad(k){let r=0;for(const [x,z,rr] of DECOR_KINDS[k].obs)r=Math.max(r,Math.hypot(x,z)+rr);return r;}
-function decorMake(k,seed){const g=new THREE.Group();DECOR_KINDS[k].build(g,seeded(seed||1));const hit=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(.45,decorRad(k)),Math.max(.45,decorRad(k)),2,10),decorHitMat);hit.position.y=1;g.add(hit);return g;}
+function decorMake(k,seed){const g=new THREE.Group();
+  /* 脚下的暗部，跟树脚同一种；长条的摆件按形状拉长 */
+  {const f=new THREE.Mesh(OUT.treeFoot.geometry,OUT.treeFoot.material),w={lamp:[.42,.42],mailbox:[.4,.4],tree:[1.1,1.1],bush:[1.15,1.05],flowers:[1.15,.95],bench:[1.7,.75],fence:[1.6,.4],doghouse:[1.25,1.1]}[k]||[.8,.8];f.scale.set(w[0],1,w[1]);f.position.y=.022;f.renderOrder=1;g.add(f);}
+  DECOR_KINDS[k].build(g,seeded(seed||1));const hit=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(.45,decorRad(k)),Math.max(.45,decorRad(k)),2,10),decorHitMat);hit.position.y=1;g.add(hit);return g;}
 function decorObs(it){for(const o of it.obs){const i=OUT.obst.indexOf(o);if(i>=0)OUT.obst.splice(i,1);}it.obs=[];
   const c=Math.cos(it.r),sn=Math.sin(it.r);for(const [x,z,r] of DECOR_KINDS[it.k].obs){const o={x:it.x+x*c+z*sn,z:it.z-x*sn+z*c,r,decor:true};OUT.obst.push(o);it.obs.push(o);}}
 function decorAdd(d){if(!DECOR_KINDS[d.k])return null;const it={k:d.k,x:+d.x,z:+d.z,r:+d.r||0,s:d.s||Math.floor(Math.random()*1e9),obs:[]};
@@ -1029,7 +1035,7 @@ function decorOk(k,x,z,self){const r=decorRad(k);if(Math.hypot(x-8,z)>60)return 
   for(const it of DECOR.items){if(it===self)continue;if(Math.hypot(it.x-x,it.z-z)<decorRad(it.k)*.6+r*.6)return false;}return true;}
 function decorSelect(it){DECOR.sel=it;decorRing.visible=!!it;if(it){const r=decorRad(it.k)+.35;decorRing.scale.setScalar(r);decorRing.position.set(it.x,GY+.04,it.z);}}
 function decorSetTool(t){DECOR.tool=t;if(DECOR.ghost){scene.remove(DECOR.ghost);DECOR.ghost=null;}
-  if(DECOR_KINDS[t]){const g=decorMake(t,Math.floor(Math.random()*1e9));g.traverse(o=>{if(o.isMesh&&o.material!==decorHitMat&&o.material!==decorGlowMat){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.55;o.material.depthWrite=false;o.castShadow=false;}});
+  if(DECOR_KINDS[t]){const g=decorMake(t,Math.floor(Math.random()*1e9));g.traverse(o=>{if(o.isMesh&&o.material!==decorHitMat&&o.material!==decorGlowMat&&o.material!==OUT.treeFoot.material){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.55;o.material.depthWrite=false;o.castShadow=false;}});
     g.rotation.y=DECOR.ghostRot;g.visible=false;DECOR.ghost=g;scene.add(g);decorSelect(null);}
   document.querySelectorAll('#decorBar [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));setCursor();}
 function decorGhostTint(ok){DECOR.ghost.traverse(o=>{if(o.isMesh&&o.material.transparent&&o.material.emissive){o.material.emissive.setHex(ok?0x000000:0xff3b30);o.material.emissiveIntensity=ok?0:.6;}});}
@@ -3875,6 +3881,7 @@ function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv]
   if(sun.shadow.mapSize.x!==Q.shadow){sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
   renderer.shadowMap.autoUpdate=Q.shadowEvery===1;renderer.shadowMap.needsUpdate=true;
   POST.rays=!!Q.rays;TREEMAP.u.uTOn.value=Q.tree?1:0;if(Q.tree)TREEMAP.u.uTN.value.set(Q.tree[0],Q.tree[1]);for(const m of OUT.treeShadows||[])m.visible=!Q.tree;for(const d of OUT.dinos)d.shadowMesh.visible=!Q.tree;
+  if(Q.soft)sun.shadow.radius=Q.soft;
   {const ty=Q.soft?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;if(renderer.shadowMap.type!==ty){renderer.shadowMap.type=ty;scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true;});}}
   if(Q.grass)buildDenseGrass();if(OUT.denseGrass)OUT.denseGrass.visible=!!Q.grass;
   try{localStorage.setItem('pp_quality',lv);}catch(e){}
