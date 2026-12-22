@@ -393,12 +393,15 @@ function nearest(list,pos){let best=null,bd=Infinity;for(const o of list){const 
    ===================================================================== */
 const wrap=document.getElementById('scene');
 const labelLayer=document.getElementById('labels');
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,stencil:true});// 模板缓冲：恐龙投影重叠处不叠黑
+const renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,stencil:false,powerPreference:'high-performance'});// 抗锯齿和模板缓冲都在 POST 的离屏画布上，屏幕画布只贴一张成品图，再开就是白费；双显卡电脑优先用独显
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 /* 软阴影（PCSS，均衡 / 高清 / 极致用，跟树影 treeShade 同一套规律和比例；shadowRadius 借来传采样数）：先在附近找挡光的东西离得多远，越远影子边缘越虚。
    做法是替换 three 的 PCF 分支；流畅用 PCFSoft，不受影响。SUN_EXT 要跟 sun.shadow.camera 的范围一致 */
+/* 点光源照不到（太远）或没亮（白天）时跳过整套光照计算：结果本来就是 0。屋里 6 盏灯，不跳的话全屏每个像素白算 6 遍 */
+{let c=THREE.ShaderChunk.lights_fragment_begin;const i=c.indexOf('getPointLightInfo('),k='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );',j=c.indexOf(k,i),e=c.indexOf('NUM_SPOT_LIGHTS',i);
+  if(i>0&&j>i&&j<e)THREE.ShaderChunk.lights_fragment_begin=c.slice(0,j)+'if ( directLight.visible ) '+c.slice(j);else console.warn('点光源跳过：three 的光照代码结构变了，没替换成功');}
 const SOFT_GLSL=`
   float ppIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
   vec2 ppVogel(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
@@ -419,7 +422,11 @@ const SOFT_GLSL=`
       #endif`+ch.slice(zi+z0.length);
     ch=ch.slice(0,fn)+`#if defined( SHADOWMAP_TYPE_PCF )
       ${SOFT_GLSL}
-      float ppPCSS(sampler2D sm,vec3 c,vec2 g,float n){const vec3 E=${SUN_EXT};float phi=ppIGN(gl_FragCoord.xy)*6.2831853,sum=0.,wt=0.,m=floor(n*.6);
+      float ppPCSS(sampler2D sm,vec3 c,vec2 g,float n){
+        #ifdef PP_MASK
+          if(texture2D(uSM,c.xy).r<.002)return 1.;/* 空地：附近没有挡光的东西 */
+        #endif
+        const vec3 E=${SUN_EXT};float phi=ppIGN(gl_FragCoord.xy)*6.2831853,sum=0.,wt=0.,m=floor(n*.6);
         /* 越靠中心采样越密、第一个是正中心，桌腿灯杆这种细东西才不会漏；离得近的挡光物影响范围小、权重大 */
         for(int i=0;i<20;i++){if(float(i)>=m)break;float t=float(i)*2.39996323+phi,R=1.5*pow(float(i)/m,1.7);vec2 o=vec2(cos(t),sin(t))*R/E.xy;
           float h=(c.z+dot(g,o)-unpackRGBAToDepth(texture2D(sm,c.xy+o)))*E.z;if(h>.05&&R<h*.075+.1){float k=1./(h+.35);sum+=h*k;wt+=k;}}
@@ -753,22 +760,59 @@ function hillGeo(){const g=new THREE.SphereGeometry(1,28,14,0,Math.PI*2,0,Math.P
 const TRAILS=[-2.27,-2.86,2.79,-1.69,-1.11].map(a=>({sx:Math.sin(a),cz:Math.cos(a)}));
 const trailPt=(i,r,j=0)=>({x:TRAILS[i].sx*r+TRAILS[i].cz*j,z:TRAILS[i].cz*r-TRAILS[i].sx*j});
 function onTrail(x,z,w=10){for(const T of TRAILS){const al=x*T.sx+z*T.cz,pe=Math.abs(x*T.cz-z*T.sx);if(al>50&&pe<w)return true;}return false;}
-/* 树和恐龙的深度图（正交、沿 LIGHT_DIR 看过去）：只有「极致」会渲；恐龙会动，所以每帧更新（恐龙用图层 7 从主场景里挑出来） */
-const TREEMAP={W:110,far:420,rt:null,cam:null,dcam:null,sc:null,mat:null,
-  u:{uTM:{value:null},uTMat:{value:new THREE.Matrix4()},uTOn:{value:0},uTOp:{value:0},uTExt:{value:new THREE.Vector3(220,220,419)},uTN:{value:new THREE.Vector2(16,32)}},n:0,
-  update(){const T=TREEMAP,L=LIGHT_DIR.value,Q=QUALITY.p,S=Q.treeMap;
-    if(T.rt&&T.rt.width!==S){T.rt.depthTexture.dispose();T.rt.dispose();T.rt=null;}
-    if(T.rt&&T.n++%Q.treeEvery)return;
-    if(!T.rt){T.rt=new THREE.WebGLRenderTarget(S,S,{format:THREE.RedFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthTexture:new THREE.DepthTexture(S,S,THREE.UnsignedIntType)});
-      T.cam=new THREE.OrthographicCamera(-T.W,T.W,T.W,-T.W,1,T.far);T.sc=new THREE.Scene();const m=T.mat=new THREE.MeshBasicMaterial({colorWrite:false});T.cam.layers.enable(7);T.dcam=T.cam.clone();T.dcam.layers.set(7);
-      for(const src of OUT.treeSrc){const i=new THREE.InstancedMesh(src.geometry,m,src.count);i.instanceMatrix=src.instanceMatrix;i.count=src.count;i.frustumCulled=false;T.sc.add(i);}
-      T.u.uTM.value=T.rt.depthTexture;}
-    T.cam.position.set(0,GY,-14).addScaledVector(L,-T.far/2);T.cam.lookAt(0,GY,-14);T.cam.updateMatrixWorld();T.dcam.position.copy(T.cam.position);T.dcam.quaternion.copy(T.cam.quaternion);
-    const old=renderer.getRenderTarget(),au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(T.rt);renderer.clear();renderer.render(T.sc,T.cam);
-    for(const d of OUT.dinos){d.mesh.layers.enable(7);d.shadowMesh.visible=false;}
-    if(OUT.dinos.length){const ac=renderer.autoClear,om0=scene.overrideMaterial;renderer.autoClear=false;scene.overrideMaterial=T.mat;renderer.render(scene,T.dcam);scene.overrideMaterial=om0;renderer.autoClear=ac;}
-    renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;
-    T.u.uTMat.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(T.cam.projectionMatrix).multiply(T.cam.matrixWorldInverse);}};
+const TREE_GLSL=`float pIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+vec2 pVog(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
+/* 返回这点被树 / 恐龙遮掉多少光（0~1，已含深浅）。物理依据：
+   太阳是个圆面，半影宽度 = 挡光物沿光线到地面的距离 × 太阳张角 → 树根处距离≈0，边缘锐；树冠高，边缘虚
+   影子里剩下的是天光：越贴近根部，天空被挡得越多、又没有叶缝漏光 → 越深；树冠离得远，散射光和漏光补进来 → 越浅
+   取平均距离时离得近的挡光物权重大，不然树根会被头顶的树冠"平均"糊掉 */
+float treeShade(sampler2D tm,mat4 M,vec2 N,vec3 w){vec3 c=(M*vec4(w,1.)).xyz;if(c.x<.005||c.x>.995||c.y<.005||c.y>.995)return 0.;
+  vec3 a=(M*vec4(1.,0.,0.,0.)).xyz,b=(M*vec4(0.,0.,1.,0.)).xyz;float D=a.x*b.y-a.y*b.x;vec2 g=vec2(b.y*a.z-a.y*b.z,a.x*b.z-b.x*a.z)/D;
+  float phi=pIGN(gl_FragCoord.xy)*6.2831853,sum=0.,wt=0.;
+  for(int i=0;i<16;i++){if(float(i)>=N.x)break;float ti=float(i)*2.39996323+phi,R=1.9*pow(float(i)/N.x,1.7);/* 越靠中心越密，第一个就是正中心，细树干才不会漏掉 */vec2 o=vec2(cos(ti),sin(ti))*R/uTExt.xy;float z=texture2D(tm,c.xy+o).x,h=(c.z+dot(g,o)-z)*uTExt.z;
+    /* 只有半影够得着这里的挡光物才算数：离得近的东西影响范围小 */
+    if(h>.22&&R<h*.075+.14){float k=1./(h+.35);sum+=h*k;wt+=k;}}
+  if(wt<=0.)return 0.;float h=sum/wt,r=clamp(h*.062,.045,1.7),lit=0.;
+  for(int i=0;i<32;i++){if(float(i)>=N.y)break;vec2 o=pVog(i,N.y,phi)*r/uTExt.xy;lit+=step(c.z+dot(g,o)-.0005,texture2D(tm,c.xy+o).x);}
+  return (1.-lit/N.y)*mix(2.5,1.4,smoothstep(0.,10.,h));}`;
+/* 地上的软树影。树和太阳几乎不动，所以不在每帧每个像素上现算，而是烘成一张俯视图（bake），草地直接查：
+   太阳转过 .15° 才重烘，分 8 条、一帧一条，烘完再换上，不会顿；拖时间条这种大跳变先烘一张粗的顶上。
+   恐龙会动：单独一张深度图（图层 7 从主场景挑出来），草地只在恐龙影子附近现算。极致的光柱也用这两张深度图 */
+const TREEMAP={W:110,far:420,S:0,rt:null,drt:null,front:null,back:null,quick:null,cam:null,dcam:null,sc:null,mat:null,n:0,job:-1,L:new THREE.Vector3(),
+  u:{uTM:{value:null},uTMat:{value:new THREE.Matrix4()},uDM:{value:null},uDMat:{value:new THREE.Matrix4()},uBK:{value:null},uDino:{value:[new THREE.Vector4(),new THREE.Vector4()]},uDSh:{value:new THREE.Vector2()},
+    uTOn:{value:0},uTOp:{value:0},uTExt:{value:new THREE.Vector3(220,220,419)},uTN:{value:new THREE.Vector2(16,32)}},
+  depthRT(S){return new THREE.WebGLRenderTarget(S,S,{format:THREE.RedFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthTexture:new THREE.DepthTexture(S,S,THREE.UnsignedIntType)});},
+  init(S){const T=TREEMAP;for(const k of ['rt','drt','front','back','quick'])if(T[k]){if(T[k].depthTexture)T[k].depthTexture.dispose();T[k].dispose();}
+    T.S=S;T.rt=T.depthRT(S);T.drt=T.depthRT(2048);const bk=n=>new THREE.WebGLRenderTarget(n,n,{format:THREE.RedFormat,depthBuffer:false});T.front=bk(S);T.back=bk(S);T.quick=bk(1024);T.u.uTM.value=T.rt.depthTexture;T.u.uDM.value=T.drt.depthTexture;T.L.set(0,0,0);T.job=-1;
+    if(T.cam)return;
+    T.cam=new THREE.OrthographicCamera(-T.W,T.W,T.W,-T.W,1,T.far);T.dcam=T.cam.clone();T.dcam.layers.set(7);T.sc=new THREE.Scene();const m=T.mat=new THREE.MeshBasicMaterial({colorWrite:false});
+    for(const src of OUT.treeSrc){const i=new THREE.InstancedMesh(src.geometry,m,src.count);i.instanceMatrix=src.instanceMatrix;i.count=src.count;i.frustumCulled=false;T.sc.add(i);}
+    T.bm=new THREE.ShaderMaterial({uniforms:{uTM:T.u.uTM,uTMat:T.u.uTMat,uTExt:T.u.uTExt,uN:{value:new THREE.Vector2(16,32)}},depthTest:false,depthWrite:false,toneMapped:false,
+      vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:`uniform sampler2D uTM;uniform mat4 uTMat;uniform vec3 uTExt;uniform vec2 uN;varying vec2 vU;\n${TREE_GLSL}\nvoid main(){vec2 p=vU*220.+vec2(-110.,-124.);gl_FragColor=vec4(treeShade(uTM,uTMat,uN,vec3(p.x,${GY.toFixed(3)},p.y))/2.6,0.,0.,1.);}`});
+    T.bs=new THREE.Scene();const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),T.bm);q.frustumCulled=false;T.bs.add(q);T.bc=new THREE.OrthographicCamera(-1,1,1,-1,0,1);},
+  aim(cam,L,M){cam.position.set(0,GY,-14).addScaledVector(L,-TREEMAP.far/2);cam.lookAt(0,GY,-14);cam.updateMatrixWorld();M.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);},
+  bake(rt,a,b){const T=TREEMAP,S=rt.width;rt.scissorTest=true;rt.scissor.set(0,Math.floor(S*a),S,Math.ceil(S*(b-a)));renderer.setRenderTarget(rt);renderer.render(T.bs,T.bc);},
+  update(){const T=TREEMAP,L=LIGHT_DIR.value,Q=QUALITY.p;if(T.S!==Q.treeMap)T.init(Q.treeMap);
+    const old=renderer.getRenderTarget(),au=renderer.shadowMap.autoUpdate,nu=renderer.shadowMap.needsUpdate,ac=renderer.autoClear;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
+    const ang=T.L.lengthSq()?T.L.angleTo(L):9;
+    if((T.job<0&&ang>.0026)||ang>.02){T.L.copy(L);T.aim(T.cam,L,T.u.uTMat.value);renderer.setRenderTarget(T.rt);renderer.clear();renderer.render(T.sc,T.cam);T.job=0;
+      if(ang>.02){T.bm.uniforms.uN.value.set(12,14);T.bake(T.quick,0,1);T.u.uBK.value=T.quick.texture;}}
+    else if(T.job>=0){T.bm.uniforms.uN.value.set(16,32);T.bake(T.back,T.job/8,(T.job+1)/8);if(++T.job>=8){T.job=-1;[T.front,T.back]=[T.back,T.front];T.u.uBK.value=T.front.texture;}}
+    if(T.n++%Q.treeEvery===0){T.aim(T.dcam,L,T.u.uDMat.value);T.u.uDSh.value.set(L.x,L.z).multiplyScalar(-1/L.y);
+      T.u.uDino.value.forEach((v,i)=>{const d=OUT.dinos[i];if(!d){v.set(0,0,0,0);return;}d.mesh.layers.enable(7);d.shadowMesh.visible=false;const q=d.root.position;v.set(q.x,q.z,d.r+3,d.R.h*M_PER+2);});
+      if(OUT.dinos.length){const om0=scene.overrideMaterial;scene.overrideMaterial=T.mat;renderer.setRenderTarget(T.drt);renderer.clear();renderer.render(scene,T.dcam);scene.overrideMaterial=om0;}}
+    renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;renderer.shadowMap.needsUpdate=nu;renderer.autoClear=ac;}};
+/* 太阳阴影贴图里"哪些地方附近有东西"的小图（256²）：先缩小（每格 64 个点），再向外扩一圈（软阴影最远会查 1.5 个单位）。草地用它跳过大片空地 */
+const SUNMASK={u:{uSM:{value:null}},a:null,b:null,
+  init(){const M=SUNMASK,rt=()=>new THREE.WebGLRenderTarget(256,256,{format:THREE.RedFormat,depthBuffer:false});M.a=rt();M.b=rt();const vs='varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',o={vertexShader:vs,depthTest:false,depthWrite:false,toneMapped:false};
+    M.dn=new THREE.ShaderMaterial({...o,uniforms:{t:{value:null}},fragmentShader:'#include <packing>\nuniform sampler2D t;varying vec2 vU;void main(){float m=1.;for(int y=0;y<8;y++)for(int x=0;x<8;x++)m=min(m,unpackRGBAToDepth(texture2D(t,vU+(vec2(float(x),float(y))-3.5)/2048.)));gl_FragColor=vec4(m<.9999?1.:0.);}'});
+    M.ex=new THREE.ShaderMaterial({...o,uniforms:{t:{value:null},d:{value:new THREE.Vector2()}},fragmentShader:'uniform sampler2D t;uniform vec2 d;varying vec2 vU;void main(){float m=0.;for(int i=-9;i<=9;i++)m=max(m,texture2D(t,vU+d*float(i)).r);gl_FragColor=vec4(m);}'});
+    M.sc=new THREE.Scene();M.q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),M.dn);M.q.frustumCulled=false;M.sc.add(M.q);M.c=new THREE.OrthographicCamera(-1,1,1,-1,0,1);},
+  update(){const M=SUNMASK,map=sun.shadow.map;if(!map)return;if(!M.a)M.init();const old=renderer.getRenderTarget(),au=renderer.shadowMap.autoUpdate,nu=renderer.shadowMap.needsUpdate;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
+    const go=(m,t,rt)=>{M.q.material=m;m.uniforms.t.value=t.texture;renderer.setRenderTarget(rt);renderer.render(M.sc,M.c);};
+    go(M.dn,map,M.a);M.ex.uniforms.d.value.set(1/256,0);go(M.ex,M.a,M.b);M.ex.uniforms.d.value.set(0,1/256);go(M.ex,M.b,M.a);M.u.uSM.value=M.a.texture;
+    renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;renderer.shadowMap.needsUpdate=nu;}};
 /* 画质档位（见 applyQuality） */
 const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true,soft:34,rays:true,tree:[16,32],treeMap:4096,treeEvery:1},
   high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false,soft:22,tree:[12,20],treeMap:4096,treeEvery:2},
@@ -791,32 +835,23 @@ function buildOutdoor(){
   const ground=om(new THREE.CircleGeometry(260,160),std(0xffffff,{map:grassTex,alphaMap:fadeTex,transparent:true,depthWrite:false,roughness:1}),0,GY,0);
   ground.rotation.x=-Math.PI/2;ground.renderOrder=-1;OUT.ground=ground;
   // 草地大块的深浅变化（低频噪声）：有的地方草更绿更深，有的偏黄发亮，不再是一整块平平的绿
-  ground.material.onBeforeCompile=sh=>{Object.assign(sh.uniforms,TREEMAP.u);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
+  ground.material.onBeforeCompile=sh=>{Object.assign(sh.uniforms,TREEMAP.u,SUNMASK.u);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec2 vGW;uniform sampler2D uTM;uniform mat4 uTMat;uniform float uTOn,uTOp;uniform vec3 uTExt;
-float pIGN(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
-vec2 pVog(int i,float n,float phi){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996323+phi;return vec2(cos(t),sin(t))*r;}
-uniform vec2 uTN;
-/* 返回这点被树 / 恐龙遮掉多少光（0~1，已含深浅）。物理依据：
-   太阳是个圆面，半影宽度 = 挡光物沿光线到地面的距离 × 太阳张角 → 树根处距离≈0，边缘锐；树冠高，边缘虚
-   影子里剩下的是天光：越贴近根部，天空被挡得越多、又没有叶缝漏光 → 越深；树冠离得远，散射光和漏光补进来 → 越浅
-   取平均距离时离得近的挡光物权重大，不然树根会被头顶的树冠"平均"糊掉 */
-float treeShade(vec3 w){vec3 c=(uTMat*vec4(w,1.)).xyz;if(c.x<.005||c.x>.995||c.y<.005||c.y>.995)return 0.;
-  vec3 a=(uTMat*vec4(1.,0.,0.,0.)).xyz,b=(uTMat*vec4(0.,0.,1.,0.)).xyz;float D=a.x*b.y-a.y*b.x;vec2 g=vec2(b.y*a.z-a.y*b.z,a.x*b.z-b.x*a.z)/D;
-  float phi=pIGN(gl_FragCoord.xy)*6.2831853,sum=0.,wt=0.;
-  for(int i=0;i<16;i++){if(float(i)>=uTN.x)break;float ti=float(i)*2.39996323+phi,R=1.9*pow(float(i)/uTN.x,1.7);/* 越靠中心越密，第一个就是正中心，细树干才不会漏掉 */vec2 o=vec2(cos(ti),sin(ti))*R/uTExt.xy;float z=texture2D(uTM,c.xy+o).x,h=(c.z+dot(g,o)-z)*uTExt.z;
-    /* 只有半影够得着这里的挡光物才算数：离得近的东西影响范围小 */
-    if(h>.22&&R<h*.075+.14){float k=1./(h+.35);sum+=h*k;wt+=k;}}
-  if(wt<=0.)return 0.;float h=sum/wt,r=clamp(h*.062,.045,1.7),lit=0.;
-  for(int i=0;i<32;i++){if(float(i)>=uTN.y)break;vec2 o=pVog(i,uTN.y,phi)*r/uTExt.xy;lit+=step(c.z+dot(g,o)-.0005,texture2D(uTM,c.xy+o).x);}
-  return (1.-lit/uTN.y)*mix(2.5,1.4,smoothstep(0.,10.,h));}
+#define PP_MASK
+uniform sampler2D uSM;
+varying vec2 vGW;uniform float uTOn,uTOp;uniform vec3 uTExt;
+${TREE_GLSL}
+uniform sampler2D uBK,uDM;uniform mat4 uDMat;uniform vec2 uTN;uniform vec4 uDino[2];uniform vec2 uDSh;
+/* 树影查烘好的图；恐龙会动，只在它影子够得着的地方现算 */
+float groundShade(vec3 w){vec2 u=(w.xz-vec2(-110.,-124.))/220.;float r=u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.?texture2D(uBK,u).r*2.6:0.;
+  for(int i=0;i<2;i++){vec4 d=uDino[i];if(d.z<=0.)continue;vec2 s=uDSh*d.w,q=w.xz-d.xy;float t=clamp(dot(q,s)/max(dot(s,s),1e-4),0.,1.);if(distance(q,s*t)<d.z){r=max(r,treeShade(uDM,uDMat,uTN,w));break;}}return r;}
 float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
 {float a=gn(vGW*.045),b=gn(vGW*.13+7.3),c=gn(vGW*.6+2.1);float m=a*.65+b*.35;
  diffuseColor.rgb*=mix(vec3(.86,.93,.84),vec3(1.06,1.04,.9),smoothstep(.3,.75,m));diffuseColor.rgb*=.96+.08*c;}`)
       .replace('#include <opaque_fragment>',`#include <opaque_fragment>
-if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.0116),min(.68,uTOp*treeShade(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
+if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.0116),min(.68,uTOp*groundShade(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
   ground.material.customProgramCacheKey=()=>'groundVar';
 
   // ---------- 远处山丘 ----------
@@ -846,7 +881,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
     const a=rand(0,Math.PI*2),r=rand(18,76),x=Math.sin(a)*r,z=Math.cos(a)*r;
     if(x>-15&&x<28&&z>-12&&z<13)continue;if(toCam(x,z)>-4)continue;if(treeHit(x,z,6.5))continue;if(nt>=NT)break;
     const s=rand(1.8,3.1);tree(x,z,s);addTree({x,z,r:.32*s+.4});k++;}
-  trunks.count=nt;cones.count=nc;balls.count=nb;OUT.treeMats=[cones.material,balls.material];
+  trunks.count=nt;cones.count=nc;balls.count=nb;OUT.treeMats=[cones.material,balls.material];OUT.trunkMat=trunks.material;
   [trunks,cones,balls].forEach(m=>{m.castShadow=false;m.receiveShadow=false;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;scene.add(m);});
   // 树影：和恐龙一样的平面投影（远处的树也有影子，跟着太阳转、太阳低时拉长）；模板缓冲保证重叠处不叠黑
   const tsm=new THREE.MeshBasicMaterial({color:0x2a3a1c,transparent:true,opacity:.26,depthWrite:false,stencilWrite:true,stencilRef:0,stencilFunc:THREE.EqualStencilFunc,stencilZPass:THREE.IncrementStencilOp});
@@ -895,17 +930,17 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   // 水面：真实倒影（Reflector 从水面下的镜像机位再渲一遍场景，被波纹扭动）+ 浅深渐变 + 菲涅尔 + 太阳高光 + 岸边白沫
   const RW=Math.min(1024,Math.round(innerWidth*.6)),RH=Math.round(RW*innerHeight/innerWidth);
   const water=new Reflector(kGeo,{textureWidth:RW,textureHeight:RH,clipBias:.003,shader:{name:'PondWater',
-    uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},uRefl:{value:1},uT:{value:0},uNight:{value:0},uDim:{value:0},uL:{value:new THREE.Vector3(0,-1,0)},uSky:{value:new THREE.Color(0xb6dcec)}},
+    uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},uRefl:{value:1},uCrop:{value:new THREE.Vector2(1,1)},uT:{value:0},uNight:{value:0},uDim:{value:0},uL:{value:new THREE.Vector3(0,-1,0)},uSky:{value:new THREE.Color(0xb6dcec)}},
     vertexShader:`uniform mat4 textureMatrix;attribute float aK;varying vec4 vUv;varying float vK;varying vec3 vW;
       void main(){vK=aK;vUv=textureMatrix*vec4(position,1.);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uNight,uDim,uRefl;uniform vec3 uL,uSky;varying vec4 vUv;varying float vK;varying vec3 vW;
+    fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uNight,uDim,uRefl;uniform vec2 uCrop;uniform vec3 uL,uSky;varying vec4 vUv;varying float vK;varying vec3 vW;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       void main(){vec2 p=vW.xz;
         float a1=n(p*.55+vec2(uT*.06,uT*.03)),a2=n(p*1.5+vec2(-uT*.1,uT*.06)),a3=n(p*.55+vec2(9.,uT*.04)),a4=n(p*3.1+vec2(uT*.13,-uT*.08));
         vec3 N=normalize(vec3((a1-.5)*.3+(a2-.5)*.16+(a4-.5)*.06,1.,(a3-.5)*.3+(a2-.5)*.16+(a4-.5)*.06));
         vec3 V=normalize(cameraPosition-vW);float ndv=max(dot(N,V),0.);
-        vec4 uv=vUv;uv.xy+=vec2(N.x,N.z)*uv.w*.055;
+        vec4 uv=vUv;uv.xy+=vec2(N.x,N.z)*uCrop*uv.w*.055;uv.xy=clamp(uv.xy,vec2(.002)*uv.w,vec2(.998)*uv.w);
         vec4 r=uRefl>.5?texture2DProj(tDiffuse,uv):vec4(0.);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.));
         vec3 deep=vec3(.04,.22,.32),mid=vec3(.09,.38,.47),shallow=vec3(.26,.58,.55);
         vec3 body=mix(deep,mid,smoothstep(0.,.65,vK));body=mix(body,shallow,smoothstep(.62,.98,vK));
@@ -921,7 +956,14 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.0232,.0423,.01
   water.material.transparent=true;water.material.depthWrite=false;
   water.rotation.x=-Math.PI/2;water.position.set(PC.x,GY+.045,PC.z);water.renderOrder=2;scene.add(water);
   const WU=water.material.uniforms;OUT.waterU=WU;OUT.water=water;OUT.waterRes=[RW,RH];
-  {const orig=water.onBeforeRender;let n=0;water.onBeforeRender=function(r,sc,c){if(QUALITY.aoPass)return;n++;const Q=QUALITY.p;if(!Q.refl)return;if(Q.reflEvery>1&&n%Q.reflEvery)return;orig.call(this,r,sc,c);};}
+  const _rv=new THREE.Matrix4(),_rk=new THREE.Matrix4(),_rp=new THREE.Vector4(),_rc2=new THREE.PerspectiveCamera();_rc2.matrixAutoUpdate=false;_rc2.matrixWorldAutoUpdate=false;
+  {const orig=water.onBeforeRender;let n=0;water.onBeforeRender=function(r,sc,c){if(QUALITY.aoPass)return;n++;const Q=QUALITY.p;if(!Q.refl)return;if(Q.reflEvery>1&&n%Q.reflEvery)return;
+    /* 只渲湖面在屏幕上占的那一块：把投影裁到湖面外框（四周留一点给波纹扭动），屏幕别处的东西直接剔除；同样大小的贴图全用在湖上，倒影也更清楚 */
+    _rv.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);let x0=1,x1=-1,y0=1,y1=-1,ok=true;
+    for(let i=0;i<32;i++){const a=i/32*Math.PI*2,r2=pondR(a)*1.02;_rp.set(PC.x+Math.cos(a)*PR[0]*r2,GY+.045,PC.z+Math.sin(a)*PR[1]*r2,1).applyMatrix4(_rv);if(_rp.w<.2){ok=false;break;}const X=_rp.x/_rp.w,Y=_rp.y/_rp.w;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);}
+    x0=Math.max(-1,x0-.05);x1=Math.min(1,x1+.05);y0=Math.max(-1,y0-.05);y1=Math.min(1,y1+.05);if(!ok||x1-x0<.02||y1-y0<.02){x0=y0=-1;x1=y1=1;}
+    const kx=2/(x1-x0),ky=2/(y1-y0);_rc2.copy(c,false);_rc2.matrixWorld.copy(c.matrixWorld);_rc2.matrixWorldInverse.copy(c.matrixWorldInverse);_rc2.projectionMatrix.copy(c.projectionMatrix).premultiply(_rk.set(kx,0,0,-kx*(x0+x1)/2,0,ky,0,-ky*(y0+y1)/2,0,0,1,0,0,0,0,1));_rc2.projectionMatrixInverse.copy(_rc2.projectionMatrix).invert();
+    this.material.uniforms.uCrop.value.set(kx,ky);const mu=sc.matrixWorldAutoUpdate;sc.matrixWorldAutoUpdate=false;orig.call(this,r,sc,_rc2);sc.matrixWorldAutoUpdate=mu;};}
   const onRim=(a,k)=>{const r=pondR(a)*k;return [PC.x+Math.cos(a)*PR[0]*r,PC.z+Math.sin(a)*PR[1]*r];};
   // 岸边石头：几堆大小错落的石头（有的长了青苔），中间留出草岸
   const rockM=[0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80].map(c=>std(c,{roughness:1,flatShading:true})),mossM=std(0x8fa877,{roughness:1,flatShading:true});
@@ -1303,12 +1345,24 @@ const LIFE={};
 {
   // 树随风轻轻摇：实例化树冠的顶点着色器里按高度加一点摆动，下雨时风大一些
   LIFE.wind={value:1};LIFE.time={value:0};
+  /* 树身上的光：别的树挡住太阳的地方变暗（查 TREEMAP 的深度图，隔 1.3 个单位以上才算，免得自己挡自己出花纹）；树冠底部天光少、顶部天光多 */
+  const treeLight=(sh,crown)=>{Object.assign(sh.uniforms,{uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat,uTOn:TREEMAP.u.uTOn,uTOp:TREEMAP.u.uTOp,uTExt:TREEMAP.u.uTExt,uTL:LIGHT_DIR});
+    sh.vertexShader='varying vec3 vTW;varying float vTH;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvTH=position.y;{vec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nvTW=(modelMatrix*q).xyz;}');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vTW;varying float vTH;uniform sampler2D uTM;uniform mat4 uTMat;uniform float uTOn,uTOp;uniform vec3 uTExt,uTL;`).replace('#include <opaque_fragment>',`#include <opaque_fragment>
+if(uTOn>.5){${crown?'gl_FragColor.rgb*=mix(.74,1.1,smoothstep('+crown[0]+','+crown[1]+',vTH));':''}
+  vec3 nw=normalize(cross(dFdx(vTW),dFdy(vTW)));float f=smoothstep(0.,.35,dot(nw,-uTL));
+  if(f>.01&&uTOp>.01){vec3 c=(uTMat*vec4(vTW,1.)).xyz;if(c.x>.01&&c.x<.99&&c.y>.01&&c.y<.99){float ph=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853,s=0.;
+    for(int i=0;i<10;i++){float r=sqrt((float(i)+.5)/10.)*.55,t=float(i)*2.39996323+ph;s+=step(texture2D(uTM,c.xy+vec2(cos(t),sin(t))*r/uTExt.xy).x,c.z-1.3/uTExt.z);}
+    gl_FragColor.rgb*=1.-s/10.*f*min(.42,uTOp*1.65);}}}`);};
+  OUT.trunkMat.onBeforeCompile=sh=>treeLight(sh,null);OUT.trunkMat.customProgramCacheKey=()=>'treeTrunk';OUT.trunkMat.needsUpdate=true;
+  (OUT.treeMats||[]).forEach((m,mi)=>{m.userData.crown=mi?['-.9','.7']:['0.','.75'];});
   for(const m of OUT.treeMats||[]){m.onBeforeCompile=sh=>{sh.uniforms.uTime=LIFE.time;sh.uniforms.uWind=LIFE.wind;
     sh.vertexShader='uniform float uTime;uniform float uWind;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 #ifdef USE_INSTANCING
   vec3 ip=vec3(instanceMatrix[3][0],instanceMatrix[3][1],instanceMatrix[3][2]);float hh=clamp(position.y+.6,0.,1.6);
   float sw=(sin(uTime*1.1+ip.x*.13+ip.z*.09)*.05+sin(uTime*2.3+ip.x*.31)*.018)*uWind;transformed.x+=sw*hh;transformed.z+=sw*.55*hh;
-#endif`);};m.customProgramCacheKey=()=>'treeSway';m.needsUpdate=true;}
+#endif`);treeLight(sh,m.userData.crown);};m.customProgramCacheKey=()=>'treeSway'+m.userData.crown;m.needsUpdate=true;}
   // 萤火虫：湖边、院子、林子边上，夜里一闪一闪
   const N=80,pos=new Float32Array(N*3),col=new Float32Array(N*4);LIFE.ff=[];
   for(let i=0;i<N;i++){let x,z;do{const a=rand(0,6.28),r=rand(14,46);x=Math.sin(a)*r+8;z=Math.cos(a)*r;}while(x>-13&&x<13&&z>-10&&z<10);
@@ -3823,17 +3877,18 @@ const POST=(()=>{
   let rs=null,ra,rb,b1,b2;
   const mk=(w,h,o)=>new THREE.WebGLRenderTarget(w,h,Object.assign({type:THREE.HalfFloatType,depthBuffer:false},o||{}));
   function ensure(){renderer.getDrawingBufferSize(sz);const w=sz.x,h=sz.y;if(rs&&rs.width===w&&rs.height===h&&rs.samples===P.samples)return;
-    [rs,ra,rb,b1,b2].forEach(t=>t&&t.dispose());rs=mk(w,h,{samples:P.samples,depthBuffer:true,stencilBuffer:true});ra=mk(w,h);rb=mk(w,h);
+    [rs,ra,rb,b1,b2].forEach(t=>t&&t.dispose());rs=mk(w,h,{samples:P.samples,depthBuffer:true,stencilBuffer:true,resolveDepthBuffer:false,resolveStencilBuffer:false});ra=mk(w,h);rb=mk(w,h);
     const bw=Math.max(1,w>>2),bh=Math.max(1,h>>2);b1=mk(bw,bh);b2=mk(bw,bh);}
   const pass=(mat,tgt)=>{quad.material=mat;renderer.setRenderTarget(tgt);renderer.render(fs,cam);};
   const _f=new THREE.Vector3();
   /* 光柱：从镜头沿视线走，每一步看这点晒不晒得到太阳（屋子用太阳的阴影贴图，树用 TREEMAP），晒得到就亮一点 */
-  const ray=new THREE.ShaderMaterial({uniforms:{tZ:{value:null},tS:{value:null},uSMat:{value:new THREE.Matrix4()},uInv:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSun:{value:new THREE.Vector3()},uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat},vertexShader:VS,
+  const ray=new THREE.ShaderMaterial({uniforms:{tZ:{value:null},tS:{value:null},uSMat:{value:new THREE.Matrix4()},uInv:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSun:{value:new THREE.Vector3()},uTM:TREEMAP.u.uTM,uTMat:TREEMAP.u.uTMat,uDM:TREEMAP.u.uDM,uDMat:TREEMAP.u.uDMat},vertexShader:VS,
     fragmentShader:`#include <packing>
-      uniform sampler2D tZ,tS,uTM;uniform mat4 uSMat,uInv,uTMat;uniform vec3 uCam,uSun;varying vec2 vUv;
+      uniform sampler2D tZ,tS,uTM,uDM;uniform mat4 uSMat,uInv,uTMat,uDMat;uniform vec3 uCam,uSun;varying vec2 vUv;
       float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
       float lit(vec3 p){vec3 a=(uSMat*vec4(p,1.)).xyz;float l=1.;if(a.x>0.&&a.x<1.&&a.y>0.&&a.y<1.&&a.z<1.)l=step(a.z-.001,unpackRGBAToDepth(texture2D(tS,a.xy)));
-        if(l<.5)return 0.;vec3 b=(uTMat*vec4(p,1.)).xyz;if(b.x>0.&&b.x<1.&&b.y>0.&&b.y<1.)l*=step(b.z-.0008,texture2D(uTM,b.xy).x);return l;}
+        if(l<.5)return 0.;vec3 b=(uTMat*vec4(p,1.)).xyz;if(b.x>0.&&b.x<1.&&b.y>0.&&b.y<1.)l*=step(b.z-.0008,texture2D(uTM,b.xy).x);
+        b=(uDMat*vec4(p,1.)).xyz;if(b.x>0.&&b.x<1.&&b.y>0.&&b.y<1.)l*=step(b.z-.0008,texture2D(uDM,b.xy).x);return l;}
       void main(){float z=texture2D(tZ,vUv).x;vec4 h=uInv*vec4(vUv*2.-1.,z*2.-1.,1.);vec3 w=h.xyz/h.w,d=w-uCam;float L=length(d);d/=L;
         float top=${(20).toFixed(1)},bot=${GY.toFixed(3)},t0=0.,t1=min(L,190.);
         if(abs(d.y)>1e-4){float a=(top-uCam.y)/d.y,b=(bot-uCam.y)/d.y;t0=max(t0,min(a,b));t1=min(t1,max(a,b));}else if(uCam.y>top)t1=-1.;
@@ -3848,6 +3903,7 @@ const POST=(()=>{
   const P={on:true,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,rays:false,rayK:1,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       if(QUALITY.p.tree){TREEMAP.update();TREEMAP.u.uTOp.value=OUT.treeShadowMat.opacity;}
+      if(QUALITY.p.soft)SUNMASK.update();
       ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
       renderer.setRenderTarget(rs);renderer.clear();renderer.render(scene,camera);
       if(P.bloom){bright.uniforms.tD.value=rs.texture;bright.uniforms.uTh.value=lerp(1.5,.55,k);pass(bright,b1);
@@ -3950,7 +4006,7 @@ if(WP){
 }
 /* 快进宠物（测试用，不渲染） */
 function simPets(dt,t){for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
-window.__cafe={simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
