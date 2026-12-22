@@ -164,12 +164,12 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 /* 设置 */
 #setBtn{border:none;width:28px;height:28px;border-radius:99px;display:grid;place-items:center;cursor:pointer;color:var(--g-mut);background:rgba(255,255,255,.55);box-shadow:var(--g-btn);margin-left:2px}
 #setBtn:hover,#setBtn.on{color:var(--g-indigo);background:rgba(255,255,255,.85)}#setBtn .ico{width:16px;height:16px}
-#settings{position:fixed;left:18px;top:62px;width:290px;padding:14px 16px 12px;z-index:9;opacity:0;pointer-events:none;transform:translateY(-6px);transition:opacity .2s,transform .2s;font-size:13px}
+#settings{position:fixed;left:18px;top:62px;width:330px;padding:14px 16px 12px;z-index:9;opacity:0;pointer-events:none;transform:translateY(-6px);transition:opacity .2s,transform .2s;font-size:13px}
 #settings.show{opacity:1;pointer-events:auto;transform:none}
 #settings h4{margin:0 0 10px;font-size:14px;font-weight:600}
-#settings .row{display:flex;align-items:center;gap:10px}#settings .lb{color:var(--g-mut);min-width:32px}
+#settings .row{display:flex;align-items:center;gap:10px}#settings .lb{color:var(--g-mut);min-width:40px}
 #settings .seg{display:flex;flex:1;padding:3px;border-radius:99px;background:rgba(255,255,255,.45);box-shadow:inset 0 1px 2px rgba(90,50,30,.12)}
-#settings .seg button{flex:1;border:none;background:transparent;font:inherit;font-size:12.5px;color:var(--g-mut);padding:5px 0;border-radius:99px;cursor:pointer;transition:all .15s}
+#settings .seg button{flex:1;border:none;background:transparent;font:inherit;font-size:12px;white-space:nowrap;color:var(--g-mut);padding:5px 0;border-radius:99px;cursor:pointer;transition:all .15s}
 #settings .seg button.on{background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
 #settings .desc{margin:9px 0 4px;color:var(--g-mut);font-size:12px;line-height:1.5}
 #settings .fps{margin:4px 0;font-size:12px;color:var(--g-mut)}#settings .fps b{color:var(--g-txt);font-variant-numeric:tabular-nums}
@@ -303,7 +303,7 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 <div id="labels"></div>
 
 <div id="status" class="panel glass"><span class="chip" id="chipTime">☀️ 午后时光</span><span class="chip">今日撸毛 <b id="patCount">0</b> 次</span><button id="setBtn" type="button" title="设置" aria-label="设置"><span class="ic" data-i="gear"></span></button></div>
-<div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">画质</span><div class="seg"><button data-q="high" type="button">高清</button><button data-q="mid" type="button">均衡</button><button data-q="low" type="button">流畅</button></div></div><p class="desc" id="qDesc"></p><p class="fps">当前帧率 <b id="fpsNow">--</b> fps</p><p class="note">电脑带不动、画面卡顿时选「流畅」。设置会同步到桌面壁纸。</p></div>
+<div id="settings" class="glass"><h4>设置</h4><div class="row"><span class="lb">分辨率</span><div class="seg" id="segRes"><button data-r="full" type="button">100%</button><button data-r="r75" type="button">75%</button><button data-r="r50" type="button">50%</button></div></div><p class="desc" id="rDesc"></p><div class="row"><span class="lb">画质</span><div class="seg" id="segQ"><button data-q="low" type="button">流畅</button><button data-q="mid" type="button">均衡</button><button data-q="high" type="button">高清</button><button data-q="ultra" type="button">极致</button></div></div><p class="desc" id="qDesc"></p><p class="fps">当前帧率 <b id="fpsNow">--</b> fps · 渲染 <b id="resNow">--</b></p><p class="note">卡顿时先降分辨率，再降画质。设置会同步到桌面壁纸。</p></div>
 <div id="timebar" class="glass" title="拖动调整时间；点「实时」回到现在"><span class="tbIc" id="tbIc"></span><div class="tbTrack"><input id="tbRange" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="一天中的时间"><div class="tbTicks"><i>0</i><i>6</i><i>12</i><i>18</i><i>24</i></div></div><b id="tbLabel">12:00</b><button id="tbNow" class="on" type="button"><span class="ic" data-i="clock"></span><span id="tbNowLb">实时</span></button></div>
 
 <aside id="side" class="glass">
@@ -361,6 +361,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 /* =====================================================================
    工具函数
@@ -720,10 +721,12 @@ const TRAILS=[-2.27,-2.86,2.79,-1.69,-1.11].map(a=>({sx:Math.sin(a),cz:Math.cos(
 const trailPt=(i,r,j=0)=>({x:TRAILS[i].sx*r+TRAILS[i].cz*j,z:TRAILS[i].cz*r-TRAILS[i].sx*j});
 function onTrail(x,z,w=10){for(const T of TRAILS){const al=x*T.sx+z*T.cz,pe=Math.abs(x*T.cz-z*T.sx);if(al>50&&pe<w)return true;}return false;}
 /* 画质档位（见 applyQuality） */
-const Q_PRESETS={high:{name:'高清',dpr:2,msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true},
-  mid:{name:'均衡',dpr:1.5,msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true},
-  low:{name:'流畅',dpr:1,msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false}};
-const QUALITY={level:'high',p:Q_PRESETS.high,frame:0,fps:60,lastT:performance.now()};
+const Q_PRESETS={ultra:{name:'极致',msaa:8,refl:1.6,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:3,ao:true,grass:true},
+  high:{name:'高清',msaa:4,refl:1,reflEvery:1,shadow:4096,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false},
+  mid:{name:'均衡',msaa:2,refl:.5,reflEvery:2,shadow:2048,shadowEvery:1,bloom:true,bloomPasses:2,ao:false,grass:false},
+  low:{name:'流畅',msaa:0,refl:0,reflEvery:0,shadow:1024,shadowEvery:2,bloom:false,bloomPasses:0,ao:false,grass:false}};
+const RES_PRESETS={full:{name:'100%',k:1},r75:{name:'75%',k:.75},r50:{name:'50%',k:.5}};
+const QUALITY={level:'high',res:'full',p:Q_PRESETS.high,frame:0,fps:60,lastT:performance.now(),aoPass:false};
 const OUT={water:null,pond:null,floaties:[],dinos:[],obst:[],ripples:[],pads:[],reedTips:[]};
 function om(geo,mat,x=0,y=0,z=0,parent=scene,cast=false){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);(OUT.meshes||(OUT.meshes=[])).push(m);return m;}
 const blobTex=canvasTex(128,128,g=>{const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.5)');gr.addColorStop(.6,'rgba(0,0,0,.25)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);});
@@ -816,7 +819,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   const kGeo=(()=>{const seg=144,ks=[0,.12,.25,.4,.55,.7,.8,.88,.94,.98,1.0],pos=[],kk=[],idx=[];
     ks.forEach(k0=>{for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,r=pondR(a)*k0;pos.push(Math.cos(a)*PR[0]*r,-Math.sin(a)*PR[1]*r,0);kk.push(k0);}});
     for(let j=0;j<ks.length-1;j++)for(let i=0;i<seg;i++){const A=j*(seg+1)+i,B=A+seg+1;idx.push(A,A+1,B,A+1,B+1,B);}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('aK',new THREE.Float32BufferAttribute(kk,1));g.setIndex(idx);return g;})();
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_,i)=>i%3===2?1:0),3));g.setAttribute('aK',new THREE.Float32BufferAttribute(kk,1));g.setIndex(idx);return g;})();
   // 水面：真实倒影（Reflector 从水面下的镜像机位再渲一遍场景，被波纹扭动）+ 浅深渐变 + 菲涅尔 + 太阳高光 + 岸边白沫
   const RW=Math.min(1024,Math.round(innerWidth*.6)),RH=Math.round(RW*innerHeight/innerWidth);
   const water=new Reflector(kGeo,{textureWidth:RW,textureHeight:RH,clipBias:.003,shader:{name:'PondWater',
@@ -846,7 +849,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   water.material.transparent=true;water.material.depthWrite=false;
   water.rotation.x=-Math.PI/2;water.position.set(PC.x,GY+.045,PC.z);water.renderOrder=2;scene.add(water);
   const WU=water.material.uniforms;OUT.waterU=WU;OUT.water=water;OUT.waterRes=[RW,RH];
-  {const orig=water.onBeforeRender;let n=0;water.onBeforeRender=function(r,sc,c){n++;const Q=QUALITY.p;if(!Q.refl)return;if(Q.reflEvery>1&&n%Q.reflEvery)return;orig.call(this,r,sc,c);};}
+  {const orig=water.onBeforeRender;let n=0;water.onBeforeRender=function(r,sc,c){if(QUALITY.aoPass)return;n++;const Q=QUALITY.p;if(!Q.refl)return;if(Q.reflEvery>1&&n%Q.reflEvery)return;orig.call(this,r,sc,c);};}
   const onRim=(a,k)=>{const r=pondR(a)*k;return [PC.x+Math.cos(a)*PR[0]*r,PC.z+Math.sin(a)*PR[1]*r];};
   // 岸边石头：几堆大小错落的石头（有的长了青苔），中间留出草岸
   const rockM=[0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80].map(c=>std(c,{roughness:1,flatShading:true})),mossM=std(0x8fa877,{roughness:1,flatShading:true});
@@ -2069,6 +2072,7 @@ async function applyRemote(sv){
   for(const k of Object.keys(REL))delete REL[k];Object.assign(REL,sv.rel||{});
   DIARY.length=0;DIARY.push(...(sv.diary||[]));Object.assign(FLAGS,sv.flags||{});
   if(sv.flags&&Q_PRESETS[sv.flags.quality]&&sv.flags.quality!==QUALITY.level)applyQuality(sv.flags.quality);
+  if(sv.flags&&RES_PRESETS[sv.flags.res]&&sv.flags.res!==QUALITY.res)applyRes(sv.flags.res);
   for(const [k,v] of Object.entries(sv.dex||{})){const o=DEX[k];if(!o||v.t<o.t)DEX[k]={...v,n:Math.max(v.n||1,o?.n||1)};else o.n=Math.max(o.n||1,v.n||1);}
   if(Array.isArray(sv.decor)&&!DECOR.drag&&JSON.stringify(sv.decor)!==JSON.stringify(decorData())){decorLoad(sv.decor);decorSelect(null);}
   if(typeof sv.patCount==='number'&&sv.flags?.patDay===todayKey()){patCount=sv.patCount;patEl.textContent=patCount;}
@@ -3363,10 +3367,16 @@ const ACTIONS={
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();setMode(b.dataset.mode);}));
 document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{Sound.ensure();ACTIONS[b.dataset.act]();}));
 // 设置面板
-const Q_DESC={high:'完整画质：倒影、辉光、清晰阴影、高分辨率。',mid:'略降分辨率，倒影隔帧更新，阴影稍软，基本看不出区别。',low:'最省性能：不画水面倒影和辉光，分辨率和阴影降低，低配电脑选这个。'};
-function updSettingsUI(){$('qDesc').textContent=Q_DESC[QUALITY.level];document.querySelectorAll('#settings [data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===QUALITY.level));}
+const Q_DESC={ultra:'在高清基础上加环境光遮蔽（墙角、物体脚下的柔和暗部）、更细的抗锯齿、更清楚的倒影和一片会随风摆的草丛。很吃显卡。',
+  high:'完整效果：水面倒影、夜里的光晕、清晰阴影。',mid:'倒影隔帧更新，阴影稍软，抗锯齿降一档，基本看不出区别。',low:'不画水面倒影和光晕，阴影降低，最省性能。'};
+const R_DESC={full:'按屏幕原生清晰度渲染，最清楚。',r75:'渲染 75% 的像素，稍微软一点，省不少显卡。',r50:'渲染一半像素，画面会糊一些，最省。'};
+function updSettingsUI(){$('qDesc').textContent=Q_DESC[QUALITY.level];$('rDesc').textContent=R_DESC[QUALITY.res];
+  document.querySelectorAll('#settings [data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===QUALITY.level));
+  document.querySelectorAll('#settings [data-r]').forEach(b=>b.classList.toggle('on',b.dataset.r===QUALITY.res));
+  $('resNow').textContent=renderer.domElement.width+'×'+renderer.domElement.height;}
 $('setBtn').onclick=e=>{e.stopPropagation();const s=$('settings').classList.toggle('show');$('setBtn').classList.toggle('on',s);if(s)updSettingsUI();};
 document.querySelectorAll('#settings [data-q]').forEach(b=>b.onclick=()=>{Sound.ensure();applyQuality(b.dataset.q,true);updSettingsUI();toast(`画质已切到「${Q_PRESETS[b.dataset.q].name}」`);});
+document.querySelectorAll('#settings [data-r]').forEach(b=>b.onclick=()=>{Sound.ensure();applyRes(b.dataset.r,true);updSettingsUI();toast(`分辨率已切到 ${RES_PRESETS[b.dataset.r].name}`);});
 addEventListener('pointerdown',e=>{if($('settings').classList.contains('show')&&!$('settings').contains(e.target)&&e.target!==$('setBtn')&&!$('setBtn').contains(e.target)){$('settings').classList.remove('show');$('setBtn').classList.remove('on');}},true);
 setInterval(()=>{if($('settings').classList.contains('show'))$('fpsNow').textContent=Math.round(QUALITY.fps);},500);
 // 宠物栏收起 / 展开：记在本机，下次打开保持
@@ -3684,16 +3694,22 @@ const POST=(()=>{
     const bw=Math.max(1,w>>2),bh=Math.max(1,h>>2);b1=mk(bw,bh);b2=mk(bw,bh);}
   const pass=(mat,tgt)=>{quad.material=mat;renderer.setRenderTarget(tgt);renderer.render(fs,cam);};
   const _f=new THREE.Vector3();
-  const P={on:true,tilt:false,samples:4,bloom:true,
+  let gtao=null;
+  const P={on:true,tilt:false,samples:4,bloom:true,bloomPasses:2,ao:false,
     render(){if(!P.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
       ensure();const dpr=renderer.getPixelRatio(),w=rs.width,h=rs.height,k=nightT||0;
       renderer.setRenderTarget(rs);renderer.clear();renderer.render(scene,camera);
       if(P.bloom){bright.uniforms.tD.value=rs.texture;bright.uniforms.uTh.value=lerp(1.5,.55,k);pass(bright,b1);
       const bw=b1.width,bh=b1.height;
-      for(const st of [1,2.2]){blur.uniforms.tD.value=b1.texture;blur.uniforms.uDir.value.set(st/bw,0);pass(blur,b2);blur.uniforms.tD.value=b2.texture;blur.uniforms.uDir.value.set(0,st/bh);pass(blur,b1);}}
+      for(const st of [1,2.2,3.6].slice(0,P.bloomPasses)){blur.uniforms.tD.value=b1.texture;blur.uniforms.uDir.value.set(st/bw,0);pass(blur,b2);blur.uniforms.tD.value=b2.texture;blur.uniforms.uDir.value.set(0,st/bh);pass(blur,b1);}}
       _f.copy(controls.target).project(camera);const fy=clamp(_f.y*.5+.5,.25,.75);
       tilt.uniforms.uFocus.value=fy;tilt.uniforms.uMax.value=1.8*dpr;
-      let src=rs;if(P.tilt){/* 移轴：用户觉得看着晕，默认关掉 */
+      let src=rs;
+      if(P.ao){/* 极致：环境光遮蔽，物体和地面、墙角接触的地方有柔和的暗部 */
+        if(!gtao){gtao=new GTAOPass(scene,camera,w,h);gtao.output=GTAOPass.OUTPUT.Default;gtao.blendIntensity=.85;gtao.updateGtaoMaterial({radius:1.1,distanceExponent:1.6,thickness:1.2,scale:1,samples:16,distanceFallOff:1});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:16});}
+        if(gtao.width!==w||gtao.height!==h)gtao.setSize(w,h);
+        QUALITY.aoPass=true;gtao.render(renderer,ra,rs);QUALITY.aoPass=false;src=ra;}
+      if(P.tilt){/* 移轴：用户觉得看着晕，默认关掉 */
         tilt.uniforms.tD.value=rs.texture;tilt.uniforms.uDir.value.set(1/w,0);pass(tilt,ra);
         tilt.uniforms.tD.value=ra.texture;tilt.uniforms.uDir.value.set(0,1/h);pass(tilt,rb);src=rb;}
       comp.uniforms.tD.value=src.texture;comp.uniforms.tB.value=b1.texture;comp.uniforms.uBloom.value=P.bloom?lerp(.22,.75,k):0;comp.uniforms.uWarm.value=1-k*.7;pass(comp,null);}};
@@ -3701,15 +3717,33 @@ const POST=(()=>{
 /* ---------- 画质：在设置里手动选（默认高清，不自动降），网页和壁纸共用一份 ----------
    高清：现在的样子；均衡：1.5 倍分辨率、倒影半分辨率隔帧更新、阴影 2048；流畅：1 倍分辨率、不画倒影、阴影 1024 隔帧更新、不做辉光 */
 function applyQuality(lv,save){if(!Q_PRESETS[lv])lv='high';const Q=Q_PRESETS[lv];QUALITY.level=lv;QUALITY.p=Q;
-  renderer.setPixelRatio(Math.min(devicePixelRatio,Q.dpr));onResize();
-  POST.samples=Q.msaa;POST.bloom=Q.bloom;
+  POST.samples=Math.min(Q.msaa,renderer.capabilities.maxSamples||4);POST.bloom=Q.bloom;POST.bloomPasses=Q.bloomPasses;POST.ao=Q.ao;
   if(OUT.water){OUT.water.material.uniforms.uRefl.value=Q.refl?1:0;if(Q.refl){const [w,h]=OUT.waterRes;OUT.water.getRenderTarget().setSize(Math.round(w*Q.refl),Math.round(h*Q.refl));}}
   if(sun.shadow.mapSize.x!==Q.shadow){sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
   renderer.shadowMap.autoUpdate=Q.shadowEvery===1;renderer.shadowMap.needsUpdate=true;
+  if(Q.grass)buildDenseGrass();if(OUT.denseGrass)OUT.denseGrass.visible=!!Q.grass;
   try{localStorage.setItem('pp_quality',lv);}catch(e){}
-  document.querySelectorAll('#settings [data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===lv));
   if(save){FLAGS.quality=lv;try{saveGame();}catch(e){}}}
-{let q=new URLSearchParams(location.search).get('quality');if(!Q_PRESETS[q])q=FLAGS.quality;if(!Q_PRESETS[q]){try{q=localStorage.getItem('pp_quality');}catch(e){}}applyQuality(Q_PRESETS[q]?q:'high');}
+function applyRes(r,save){if(!RES_PRESETS[r])r='full';QUALITY.res=r;renderer.setPixelRatio(Math.min(devicePixelRatio,2)*RES_PRESETS[r].k);onResize();
+  try{localStorage.setItem('pp_res',r);}catch(e){}
+  if(save){FLAGS.res=r;try{saveGame();}catch(e){}}}
+// 极致画质：院子里加一片密的草丛（实例化，跟树一样随风轻摆）
+function buildDenseGrass(){if(OUT.denseGrass)return;const bladeG=new THREE.ConeGeometry(.035,.4,3);bladeG.translate(0,.2,0);{const nm=bladeG.attributes.normal;for(let i=0;i<nm.count;i++)nm.setXYZ(i,0,1,0);}/* 法线朝上：草叶跟草地一样受光，不会一根根发黑 */
+  const N=7000,mat=std(0xa6d488,{roughness:1}),im=new THREE.InstancedMesh(bladeG,mat,N),d=new THREE.Object3D(),c=new THREE.Color();let n=0;
+  for(let t=0;t<60000&&n<N;t++){const x=rand(-30,46),z=rand(-14,30);if(x>HOUSE.x0-1&&x<HOUSE.x1+1&&z>HOUSE.z0-1&&z<HOUSE.z1+1.4)continue;if(lakeK(x,z)<1.12)continue;if(toCamD(x,z)>48)continue;
+    const cl=Math.sin(x*.21)*Math.cos(z*.17)+Math.sin(x*.05+z*.07);if(cl<-.2&&Math.random()<.7)continue;
+    for(let b=0;b<4&&n<N;b++){d.position.set(x+rand(-.2,.2),GY,z+rand(-.2,.2));d.rotation.set(rand(-.3,.3),rand(0,6.28),rand(-.3,.3));d.scale.setScalar(rand(.6,1.3));d.updateMatrix();im.setMatrixAt(n,d.matrix);
+      im.setColorAt(n,c.setHSL(.26+rand(-.03,.04),.4,.56+rand(-.06,.08)));n++;}}
+  im.count=n;im.instanceMatrix.needsUpdate=true;im.instanceColor.needsUpdate=true;im.receiveShadow=true;
+  mat.onBeforeCompile=sh=>{sh.uniforms.uTime=LIFE.time;sh.uniforms.uWind=LIFE.wind;sh.vertexShader='uniform float uTime;uniform float uWind;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vec3 ip=vec3(instanceMatrix[3][0],instanceMatrix[3][1],instanceMatrix[3][2]);float hh=clamp(position.y/.42,0.,1.);
+  float sw=(sin(uTime*1.6+ip.x*.5+ip.z*.3)*.06+sin(uTime*3.1+ip.x*1.3)*.02)*uWind;transformed.x+=sw*hh;transformed.z+=sw*.6*hh;
+#endif`);};mat.customProgramCacheKey=()=>'denseGrass';
+  scene.add(im);OUT.denseGrass=im;}
+{const u=new URLSearchParams(location.search);let q=u.get('quality');if(!Q_PRESETS[q])q=FLAGS.quality;if(!Q_PRESETS[q]){try{q=localStorage.getItem('pp_quality');}catch(e){}}
+  let r=u.get('res');if(!RES_PRESETS[r])r=FLAGS.res;if(!RES_PRESETS[r]){try{r=localStorage.getItem('pp_res');}catch(e){}}
+  applyRes(RES_PRESETS[r]?r:'full');applyQuality(Q_PRESETS[q]?q:'high');}
 function tick(){
   requestAnimationFrame(tick);
   {const now=performance.now(),raw=now-QUALITY.lastT;QUALITY.lastT=now;if(raw>0&&raw<1000)QUALITY.fps=QUALITY.fps*.95+(1000/raw)*.05;
@@ -3752,7 +3786,7 @@ if(WP){
   // 没人点投喂：有毛孩子饿了且家里没饭盆就自动放一个
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
-window.__cafe={QUALITY,applyQuality,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
