@@ -75,3 +75,7 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 - **积雪高度与玩雪**：`SNOWL.at(x,z)` 是某点雪面比 `GY` 高多少，院子里会动的东西落脚都要加上它（宠物走 `snowUp()`）。宠物状态 `snowDive`（一头扎进雪里，按头骨实际高度往下压）和 `burrow`（钻到雪底下拱着走），位移用 `diveY / diveP / diveR`，离开状态后自动归零。`SNOWFX` 管雪包、脚印和「下雪了叫宠物出门」。
 - **流畅档 `cap:30`**：最多 30 帧，拖视角 / 拎东西时放开；`groundFixOne` 平时只算缓存的最低点（`gfL`），隔一阵才全身扫。每帧要写的 DOM 文字用 `setTxt`，没变就不写。
 - **树的造型**：`TREEGEO.pine/ball/trunk(seed,far)` 生成单位大小的几何，顶点色只存明暗，色相由实例颜色给；法线是手工朝外的，树的材质强制用 `vNormal`，别开 flatShading。近处林子用细的（松 2 种、圆 3 种），远处一圈和投影、树影烘焙用简化版（`userData.lo`）。积雪厚度靠 `defines.WX_TREE`。枝叶抖动只能按位置算，按法线会裂缝。
+- **踩出来的小路**：`WEAR`（.4 米一格的磨损图，`uWear` 贴图给草地着色器和极致档的草叶共用）。`traceTick` 里主端按宠物位移加，`fade(ms)` 每 10 分钟恢复一次（按比例 + 每天固定 .09，所以只有常走的地方成路）；存档是 `FLAGS.wear`（`w2:` 开头的压缩串），跟随者只读。调速度先用 `simPets` 量一遍分布，别拍脑袋。
+- **垫子的窝**：`FLAGS.nap[i]={m 分钟, by:{名字:分钟}}`，`napShape` 改垫芯顶点和顶点色；垫芯不能进 `mergeStatic`。
+- **足迹图**：`FLAGS.trace={d,p:{名字:字符串}}`，一个字符一个位置；换日时 `traceFinish` 画成 1080×1440 存进相册，标题以 👣 开头（相册页会过滤掉，归「足迹」页）。相册上限 240 张（`server.py` 的 `MAX_PHOTOS` 和 `idbAll` 的裁剪要一致）。
+- **院子里的事**：`SX / sxTick / sxClick / sxDecide / EGGS / LETTERS`。说明只写在 `docs/剧透.md`；**提交说明、README、界面文案、跟用户的对话里都不要说破**，用户想自己发现。

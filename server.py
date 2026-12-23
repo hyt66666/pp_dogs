@@ -16,7 +16,7 @@ SAVE_FILE = os.path.join(DATA, 'save.json')
 PHOTO_INDEX = os.path.join(DATA, 'photos.json')
 HEARTBEAT_TTL = 15
 MAX_BODY = 8 * 1024 * 1024
-MAX_PHOTOS = 60
+MAX_PHOTOS = 240
 MAX_DIARY = 600
 os.makedirs(PHOTOS, exist_ok=True)
 
