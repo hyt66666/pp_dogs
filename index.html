@@ -80,7 +80,8 @@ body.lowq .toast{backdrop-filter:none;-webkit-backdrop-filter:none;background:rg
 .tool kbd{position:absolute;top:4px;right:5px;font-size:9px;line-height:1;color:var(--g-mut);opacity:.55;font-family:"SF Mono",ui-monospace,Menlo,monospace}
 .tool.active kbd{color:var(--g-indigo)}
 .sep{width:1px;height:34px;background:rgba(90,50,30,.08);margin:0 5px}
-#hint{position:fixed;left:50%;bottom:94px;transform:translateX(-50%);font-size:12px;color:var(--g-mut);background:var(--lg-sheen),rgba(255,255,255,.5);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);padding:5px 14px;border-radius:99px;white-space:nowrap;box-shadow:var(--g-btn)}
+#hint{position:fixed;left:50%;bottom:94px;transform:translateX(-50%);font-size:12px;color:var(--g-mut);background:var(--lg-sheen),rgba(255,255,255,.5);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);padding:5px 14px;border-radius:99px;white-space:nowrap;box-shadow:var(--g-btn);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s,visibility .5s}
+#hint.show{opacity:1;visibility:visible}
 
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .bubble,.ntag{position:absolute;left:0;top:0;will-change:transform}
@@ -269,7 +270,11 @@ body.decorOn #hint{bottom:166px}
 .dstat i{display:block;height:8px;border-radius:9px;background:rgba(140,95,70,.13);overflow:hidden}.dstat u{display:block;height:100%;border-radius:9px;transition:width .3s}
 .dlikes{font-size:12px;display:flex;flex-direction:column;gap:7px}
 .dlikes b{display:inline-block;width:56px;color:var(--ink2);font-weight:600}
-.dlikes .chip{margin-right:5px;background:#fff6ee}
+.dlikes .chip{margin-right:5px;background:#fff6ee}.dhab{margin-top:8px}.dhab span#dHab{display:inline-flex;flex-wrap:wrap;gap:5px}.dhab .chip{margin:0}.dhab .chip i{font-style:normal;opacity:.55;margin-left:5px}.dhab .chip.ing{border-style:dashed;opacity:.75}
+#book .hb .lead{margin:0 0 4px;font-size:16px;font-weight:600;color:var(--ink)}#book .hb h4{margin:18px 0 8px;font-size:13px;color:var(--ink2);font-weight:600}#book .hm,#book .hs{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:8px;font-size:13px;color:var(--ink2)}#book .hm b{min-width:112px;color:var(--ink);font-weight:500}#book .hs{margin:10px 0 0}
+#book .hp{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 11px 4px 8px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;white-space:nowrap}#book .hp:hover{border-color:#ffb48f}#book .hp:disabled{opacity:.5;cursor:default}#book .hp i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(90,60,40,.22)}
+#book .hc{background:#fff6ec;border-radius:16px;padding:13px 16px;margin-bottom:10px;overflow-x:auto}#book .ht{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}#book .ht b{font-size:15px;color:var(--ink);white-space:nowrap}#book .ht span{font-size:12.5px;color:var(--ink2)}
+#book .hn{display:flex;align-items:center;padding:3px 0}#book .hk{position:relative;margin-left:18px}#book .hk::before{content:'';position:absolute;left:-18px;top:calc(50% - 1px);width:18px;border-top:2px solid #f2c9a8}#book .hk>.hn{position:relative;padding-left:16px}#book .hk>.hn::before{content:'';position:absolute;left:0;top:calc(50% - 1px);width:15px;border-top:2px solid #f2c9a8}#book .hk>.hn::after{content:'';position:absolute;left:0;top:0;bottom:0;border-left:2px solid #f2c9a8}#book .hk>.hn:first-child::after{top:50%}#book .hk>.hn:last-child::after{bottom:50%}
 .dcount{font-size:12px;color:var(--ink2);margin-top:12px}
 .dbtns{display:flex;gap:8px;margin-top:14px}.dbtns .btn{flex:1}
 
@@ -389,6 +394,7 @@ body.wallpaper #letter,body.wallpaper #detail,body.wallpaper #photo,body.wallpap
   </div>
   <div class="dstats" id="dStats"></div>
   <div class="dlikes"><div><b>❤ 喜欢</b><span id="dLikes"></span></div><div><b>✖ 讨厌</b><span id="dHates"></span></div></div>
+  <div class="dlikes dhab"><div><b>🐾 习惯</b><span id="dHab"></span></div></div>
   <div class="dcount" id="dCount"></div>
   <div class="dbtns"><button class="btn" id="dPet">✋ 摸摸</button><button class="btn" id="dTreat">🍖 喂零食</button><button class="btn pri" id="dFollow">🎥 镜头跟随</button></div>
 </div></div>
@@ -2287,7 +2293,7 @@ const SAY={
   dog:{pet:['汪!♡','最喜欢你了!','摸摸头~','(ᵔᴥᵔ)','尾巴停不下来'],hungry:['饭饭!','好饿好饿','汪?(看饭盆)'],eat:['香香!','吃吃吃!','好吃到转圈'],full:['饱饱!','还能吃…吗'],wake:['汪?','早上好!'],held:['飞起来啦!','汪?!'],held2:['腿够不着地了','放下放下!'],drop:['再来一次!','汪呜~'],play:['球!球!','冲鸭!','汪汪汪!'],idle:['汪?','嗷呜~','(歪头)'],greet:['一起玩!','闻闻屁屁','♪'],perch:['我在沙发上!'],pose:['汪!(看镜头)','笑一个~'],annoyed:['呜…','委屈'],treat:['肉干!!','坐下了给我吧'],newbie:['汪!新朋友们好!','这里好香!'],roll:['摸摸肚子!','翻肚皮~'],scratch:['挠挠挠'],play:['来玩追追!','汪!一起跑!'],flee:['呜…好凶','我走我走'],sniffP:['闻闻屁屁','嗯，是朋友的味道'],cuddle:['一起睡~'],spin:['尾巴别跑!','转圈圈~'],hiss:['汪!'],groomO:['舔舔'],caught:['抓到啦汪!']},
   bunny:{pet:['(・x・)♡','蹭蹭','噗噗~','鼻子动动'],hungry:['胡萝卜呢?','饿…'],eat:['咔嚓咔嚓','嚼嚼嚼'],full:['满足~'],wake:['…?'],held:['耳朵别拽!','…!'],held2:['(用力蹬腿)'],drop:['跺脚!','哼唧'],play:['蹦!','(兴奋打转)'],idle:['(・x・)','…','鼻子动动'],greet:['你好~','♪'],perch:['(・x・)'],pose:['(・x・)'],annoyed:['跺脚!'],treat:['胡萝卜!'],newbie:['(探头探脑)'],roll:['(瘫成一张饼)'],binky:['嘿咻!','(开心扭跳)'],play:['蹦蹦!'],cuddle:['挤挤~'],flee:['跑!'],hiss:['跺脚!'],groomO:['(舔舔)'],caught:['(蹭蹭)']},
 };
-const ST={goMoot:'有点事',moot:'……',agility:'跑障碍 🏁',goSpot:'去前院玩',atSpot:'找好位置',nibble:'在菜园偷吃 🥕',goSun:'去晒太阳',bark:'冲着恐龙叫',hide:'吓得躲起来',cower:'缩成一团',dig:'刨坑中 🕳️',snowDive:'一头扎进雪里 ❄️',burrow:'在雪底下拱来拱去 ⛄',watch:'在窗台看外面',goOut:'想出门玩',goHome:'回家咯',goSwim:'去游泳!',swim:'游泳中 🏊',exitSwim:'游回岸边',idle:'发呆中…',wander:'到处溜达',sit:'端坐中',loaf:'揣手手',groom:'认真舔毛',goSleep:'困了，找窝中',sleep:'呼呼大睡 💤',stretch:'伸懒腰~',goEat:'冲向饭盆!',eat:'干饭中 🍚',chase:'追毛线球 🧶',laser:'追红点!!',follow:'跟着你走',social:'找朋友玩',greet:'和朋友贴贴 ♡',goPerch:'准备跳高高',jump:'起跳!',held:'被拎起来了',fall:'下落中',happy:'超开心 ♡',annoyed:'有点不爽',zoomies:'疯狂跑酷!',gather:'集合中',pose:'看镜头 📸',roll:'翻肚皮晒太阳',scratch:'挠痒痒',binky:'开心到原地起跳',spin:'追自己尾巴',sniff:'到处闻闻',hiss:'炸毛哈气!',retreat:'怂了，撤退…',sniffPet:'闻朋友',sniffed:'被闻闻中',licking:'帮朋友舔毛',groomed:'被舔毛中 ♡',bow:'邀请玩耍',chasePet:'追着朋友跑',flee:'被朋友追',goCuddle:'找朋友贴贴睡'};
+const ST={habGo:'老毛病犯了',goMoot:'有点事',moot:'……',agility:'跑障碍 🏁',goSpot:'去前院玩',atSpot:'找好位置',nibble:'在菜园偷吃 🥕',goSun:'去晒太阳',bark:'冲着恐龙叫',hide:'吓得躲起来',cower:'缩成一团',dig:'刨坑中 🕳️',snowDive:'一头扎进雪里 ❄️',burrow:'在雪底下拱来拱去 ⛄',watch:'在窗台看外面',goOut:'想出门玩',goHome:'回家咯',goSwim:'去游泳!',swim:'游泳中 🏊',exitSwim:'游回岸边',idle:'发呆中…',wander:'到处溜达',sit:'端坐中',loaf:'揣手手',groom:'认真舔毛',goSleep:'困了，找窝中',sleep:'呼呼大睡 💤',stretch:'伸懒腰~',goEat:'冲向饭盆!',eat:'干饭中 🍚',chase:'追毛线球 🧶',laser:'追红点!!',follow:'跟着你走',social:'找朋友玩',greet:'和朋友贴贴 ♡',goPerch:'准备跳高高',jump:'起跳!',held:'被拎起来了',fall:'下落中',happy:'超开心 ♡',annoyed:'有点不爽',zoomies:'疯狂跑酷!',gather:'集合中',pose:'看镜头 📸',roll:'翻肚皮晒太阳',scratch:'挠痒痒',binky:'开心到原地起跳',spin:'追自己尾巴',sniff:'到处闻闻',hiss:'炸毛哈气!',retreat:'怂了，撤退…',sniffPet:'闻朋友',sniffed:'被闻闻中',licking:'帮朋友舔毛',groomed:'被舔毛中 ♡',bow:'邀请玩耍',chasePet:'追着朋友跑',flee:'被朋友追',goCuddle:'找朋友贴贴睡'};
 const NAME_POOL=['麻薯','布丁','可乐','雪球','芝麻','栗子','年糕','奶茶','汤圆','花卷','拿铁','饭团','糯米','可可','果冻','豆包','小米','咕噜','大福','奥利奥','肉松','芒果','板栗','阿福','皮蛋','元宵','卷卷','妞妞'];
 const MAX_PETS=26;
 /* ---------- 存档：localStorage，自动保存；离线回来按离开时长补算 ---------- */
@@ -2620,9 +2626,9 @@ function texFur(G){
   return G.fur={color:new THREE.BufferAttribute(col,3),fur:new THREE.BufferAttribute(fur,1)};}
 const _xAx=new THREE.Vector3(1,0,0),_tq=new THREE.Quaternion();
 
-function petData(p){return {name:p.name,sp:p.species,vi:VARIANTS[p.species].indexOf(p.v),tr:p.traitKey,sex:p.sex,age:p.age,birthday:p.birthday,weight:p.weight,
+function petData(p){return {hab:p.hab,joined:p.joined,elder:p.elder,name:p.name,sp:p.species,vi:VARIANTS[p.species].indexOf(p.v),tr:p.traitKey,sex:p.sex,age:p.age,birthday:p.birthday,weight:p.weight,
   likes:p.likes,hates:p.hates,affection:+p.affection.toFixed(1),pats:p.pats,treats:p.treats,needs:{hunger:+p.needs.hunger.toFixed(1),energy:+p.needs.energy.toFixed(1),joy:+p.needs.joy.toFixed(1)},firsts:p.firsts||{}};}
-function applyPetData(p,d,sameDay){Object.assign(p,{sex:d.sex,age:d.age,birthday:d.birthday,weight:d.weight,likes:d.likes||p.likes,hates:d.hates||p.hates,affection:d.affection??p.affection,firsts:d.firsts||{}});
+function applyPetData(p,d,sameDay){Object.assign(p,{sex:d.sex,age:d.age,birthday:d.birthday,weight:d.weight,likes:d.likes||p.likes,hates:d.hates||p.hates,affection:d.affection??p.affection,firsts:d.firsts||{},hab:d.hab||p.hab,joined:d.joined||p.joined,elder:d.elder||p.elder});
   if(sameDay){p.pats=d.pats||0;p.treats=d.treats||0;}if(d.needs)Object.assign(p.needs,d.needs);}
 function saveData(){FLAGS.patDay=todayKey();if(SYNC.role!=='follower'&&WEAR.unsaved){WEAR.unsaved=false;FLAGS.wear=WEAR.enc();FLAGS.wearT=Date.now();}return {v:1,t:Date.now(),patCount,pets:pets.map(petData),rel:REL,diary:DIARY,flags:FLAGS,dex:DEX,dv:3,decor:decorData(),wx:typeof WX!=='undefined'?{kind:WX.kind,until:WX.until,snow:+WX.snow.toFixed(3),wet:+WX.wet.toFixed(3),pud:+WX.pud.toFixed(3)}:null};}
 function saveGame(beacon){let data;try{data=saveData();localStorage.setItem(SAVE_KEY,JSON.stringify(data));}catch(e){console.warn('存档失败',e);return;}
@@ -2990,6 +2996,7 @@ class Pet{
       return this.jumpDown();
     }
     if(n.energy<24*tr.sleepy)return this.goSleep();
+    if(habDecide(this))return;
     if(tod>=22.5||tod<6){if(n.energy<88&&Math.random()<.6)return this.goSleep();}// 深夜多睡，常常挤在一起
     if(n.hunger<45*tr.greedy){const b=findBowl(this);if(b)return this.goEat(b);if(Math.random()<.4)this.say('hungry');}
     const ball=balls.find(b=>!b.dead&&!b.out);// 只追屋里的球
@@ -2999,7 +3006,7 @@ class Pet{
       ['perch',this.sp.perch>0?(this.isCat?2:.7):0],['social',1.5*tr.social*(tod>=19&&tod<22.5?2:1)],['follow',cursorFloor?(tr.clingy?2:.35):0],
       ['zoomies',(this.isDog?.5:.15)*tr.playful*(tod>=6.5&&tod<9.5?3.5:1)],['sunbathe',SUNBEAM.on?(this.isCat?1.4:.6):0],['nap',n.energy<55?1.4*tr.sleepy:0],
       ['roll',(this.isDog?.7:this.isCat?.5:.3)*(n.joy>60?1.5:1)],['scratch',this.voice!=='bunny'?.45:0],['binky',this.sp.hop?.6*tr.playful:0],
-      ['spin',this.isDog?.3*tr.playful:0],['sniff',this.isDog?.9:this.sp.hop?.6:.35],['goOut',this.outWish()],['watch',this.isCat?(.5+(nearestDinoDist()<55||LIFE.birds.visible?1.6:0)):0]];
+      ['spin',this.isDog?.3*tr.playful:0],['sniff',this.isDog?.9:this.sp.hop?.6:.35],['goOut',this.outWish()+habOut(this)],['watch',this.isCat?(.5+(nearestDinoDist()<55||LIFE.birds.visible?1.6:0)):0]];
     let r=Math.random()*W.reduce((s,w)=>s+w[1],0),c='wander';
     for(const [key,w] of W){r-=w;if(r<=0){c=key;break;}}
     switch(c){
@@ -3024,6 +3031,7 @@ class Pet{
     this.target=randomFreePoint(this.pos,7,this.rad+.2);this.setState('wander',20);
   }
   goSleep(noCuddle){
+    if(!this.hab)habBorn(this);const hb=this.hab.bed;if(hb&&hb.L&&beds[hb.v]&&!beds[hb.v].claimed&&Math.random()<.85){const b=beds[hb.v];this.setState('goSleep',25);b.claimed=this;this.bed=b;this.target=V3(b.x,0,b.z);habShow(this,'bed');return;}
     if(!noCuddle&&Math.random()<(night?.85:.55)){// 找个正在睡的朋友，贴着它睡
       const bs=pets.filter(o=>o!==this&&!o.hidden&&o.state==='sleep'&&!o.surface&&!pets.some(q=>q.cuddleWith===o)&&d2(o.pos,this.pos)<9);
       if(bs.length){const fr=bs.filter(o=>rel(this,o)>=20),b=fr.length?fr.reduce((a,c)=>rel(this,c)>rel(this,a)?c:a):nearest(bs,this.pos),side=Math.random()<.5?-1:1;
@@ -3172,6 +3180,7 @@ class Pet{
     const T=this.outT||0,urgent=n.energy<12||n.hunger<15;
     if(urgent||(T>20&&(n.energy<25*tr.sleepy||n.hunger<30*tr.greedy))||T>(this.outMax||120)*(night&&!FIRE.on?.45:1))return this.goHome();
     if(this.fetchBall&&!this.fetchBall.dead){const b=this.fetchBall;this.fetchBall=null;return this.chase(b);}
+    if(habDecide(this))return;
     const dayDry=dryDay()&&nightT<.35,tp=tr.playful||1;const W=[['agility',yardItem('course')&&dayDry&&!pets.some(q=>q!==this&&q.ag&&q.ag.i<6)?(this.isDog?1.3:this.isCat?.4:.9)*tp:0],['picnic',yardItem('picnic')&&dayDry?1.2:0],['fire',FIRE.on?5:0],['sand',yardItem('course')&&dryDay()&&!(this.voice==='bunny')?.6:0],['raid',this.voice==='bunny'&&raidBed()?1.1:0],['weed',this.isDog&&WX.snow<.3&&yardItem('garden')&&Object.keys(BEDS).some(k=>weedOf(k)>.35)&&!pets.some(q=>q!==this&&q.weedBed)?2:0],['snow',WX.snow>.35&&!(this.ag)?(this.isDog?5:this.voice==='bunny'?3.6:3.2)*tp:0],['wander',2.4],['sit',1],['loaf',.8],['dig',this.isDog&&WX.snow<.5?.9:0],['roll',(this.isDog?.8:.3)*(WX.snow>.3?3:1)],['swim',WX.snow>.3?0:(WX.kind==='rain'?0:this.isDog&&this.swimCD<=0?1.8*tr.playful:0)],['home',(this.outT||0)>30?.25:0]];
     let r=Math.random()*W.reduce((a,w)=>a+w[1],0),c='wander';for(const [k,w] of W){r-=w;if(r<=0){c=k;break;}}
     switch(c){
@@ -3321,6 +3330,7 @@ class Pet{
     if(this.out&&!this.swimming&&this.goal&&this.target&&this.target!==this.goal&&['wander','goHome','goSwim','burrow'].includes(st)&&d2(this.pos,this.target)<.7)this.target=yardRoute(this.pos,this.goal,this.rad*.8);
     switch(st){
       case 'idle':this.brake(dt);this.turnToLook(dt);if(this.stateT>this.stateDur)this.decide();break;
+      case 'habGo':{const S=this.habS;if(!S){this.decide();break;}if(S.a>0){this.brake(dt);this.heading=dampA(this.heading,Math.atan2(S.f.x-this.pos.x,S.f.z-this.pos.z),7,dt);if((S.a-=dt)<=0){this.habS=null;this.setState(S.after,S.dur);if(S.cb)S.cb();}break;}if(this.moveTo(this.target,sp.speed*1.1,.3))S.a=.7;else if(this.stateT>this.stateDur){if(d2(this.target,this.pos)<1.3)S.a=.7;/* 被挤住了，就地坐下也行 */else this.decide();}break;}
       case 'goMoot':if(!this.mt||this.out){this.mt=null;this.decide();break;}if(this.moveTo(this.target,sp.speed*.8,.28))this.setState('moot',200);else if(this.stateT>this.stateDur){this.mt=null;this.decide();}break;
       case 'moot':this.brake(dt);if(!this.mt||this.stateT>this.stateDur){this.mt=null;this.decide();break;}this.heading=dampA(this.heading,Math.atan2(this.mt.x-this.pos.x,this.mt.z-this.pos.z),5,dt);break;
       case 'sit':case 'loaf':case 'groom':case 'stretch':case 'annoyed':this.brake(dt);if(this.stateT>this.stateDur)this.decide();break;
@@ -3330,8 +3340,9 @@ class Pet{
         if(this.needs.energy>=99||this.stateT>this.stateDur){this.say('wake');this.setState('stretch',1.6);}break;
       case 'wander':{if(this.moveTo(this.target,sp.speed))this.setState(Math.random()<.5?'idle':'sit',rand(1.5,4));break;}
       case 'goSleep':{if(this.moveTo(this.target,sp.speed*.85,.2))this.setState('sleep',rand(18,32));break;}
-      case 'goEat':{const b=this.bowl;if(!b||b.dead||b.food<=0){this.decide();break;}if(this.moveTo(this.eatSpot,sp.run*.55,.18))this.setState('eat',60);break;}
+      case 'goEat':{const b=this.bowl;if(!b||b.dead||b.food<=0){this.decide();break;}if(this.moveTo(this.eatSpot,sp.run*.55,.18)){this.setState('eat',60);this.eatSpin=0;if(habKnows(this,'spin')){this.eatSpin=1;habShow(this,'spin');}else if(b.spinBy&&performance.now()-b.spinBy.t<9000&&this.hab){const q=b.spinBy.p;if(q!==this&&pets.includes(q)&&Math.random()<.55){this.eatSpin=1;habLearn(this,'spin',q,.09*clamp((rel(this,q)+30)/90,.2,1)*(habYoung(this)?2:1));}}if(this.eatSpin&&habKnows(this,'spin'))b.spinBy={p:this,t:performance.now()};}break;}
       case 'eat':{const b=this.bowl;if(!b||b.dead||b.food<=0){this.say('full');this.decide();break;}
+        if(this.eatSpin>0){this.eatSpin-=dt/.95;this.heading+=dt*6.2832/.95;this.brake(dt);break;}
         this.brake(dt);this.heading=dampA(this.heading,Math.atan2(b.pos.x-this.pos.x,b.pos.z-this.pos.z),6,dt);
         const amt=Math.min(b.food,dt*5);b.eat(amt);this.needs.hunger=Math.min(100,this.needs.hunger+amt*2.6);this.needs.joy=Math.min(100,this.needs.joy+dt*1.5);
         this.fxT-=dt;if(this.fxT<=0){this.fxT=.5;fx('crumb',V3(b.pos.x,.3,b.pos.z));if(b.crop&&!b.fans.has(this)&&CROPS[b.crop].like.includes(this.species)){b.fans.add(this);fx('heart',this.headPos(.35));this.needs.joy=Math.min(100,this.needs.joy+12);this.sayRaw(pick([`最爱${CROPS[b.crop].name}!`,'自己种的就是香','还要还要!']));}else if(Math.random()<.15)this.say('eat');}
@@ -3829,7 +3840,9 @@ function buildDecorBar(){const bar=$('decorBar');if(bar.childElementCount)return
   const rs=document.createElement('button');rs.type='button';rs.className='dreset';rs.title='恢复默认布景';rs.innerHTML='<span class="ic" data-i="back"></span><span>默认</span>';setIcon(rs.querySelector('.ic'),'back');
   rs.onclick=()=>{if(!confirm('恢复默认布景？现在摆的东西会被清掉'))return;decorLoad(DECOR_DEFAULT);decorSelect(null);decorChanged();toast('🏡 院子恢复成默认布景');};bar.appendChild(rs);
   decorSetTool('move');}
-function setMode(m){if(m!=='hand'&&m!=='feed')farmOpen(null);if(m==='decor')buildDecorBar();mode=m;document.body.classList.toggle('decorOn',m==='decor');if(m!=='decor'){decorSetTool('move');decorSelect(null);}document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));hintEl.textContent=HINTS[m];setCursor();
+/* 提示不常驻：每种工具每次打开页面只露一次面，几秒后自己收起 */
+const hintSeen=new Set();let hintTO=0;function hintShow(m){clearTimeout(hintTO);hintEl.classList.remove('show');if(hintSeen.has(m))return;hintSeen.add(m);hintEl.textContent=HINTS[m];hintEl.classList.add('show');hintTO=setTimeout(()=>hintEl.classList.remove('show'),m==='hand'?8000:6000);}
+function setMode(m){if(m!=='hand'&&m!=='feed')farmOpen(null);if(m==='decor')buildDecorBar();mode=m;document.body.classList.toggle('decorOn',m==='decor');if(m!=='decor'){decorSetTool('move');decorSelect(null);}document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));hintShow(m);setCursor();
   if(m!=='laser')laser.visible=false;if(m==='laser')setTimeout(recruitLaser,300);}
 /* ---------- 时间：一天里的时刻 tod（小时）。壁纸跟真实时钟走；网页版按「入夜」会快进经过黄昏/清晨 ---------- */
 const realTod=()=>{const d=new Date();return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;};
@@ -4052,7 +4065,7 @@ function autoPhoto(caption){if(SYNC.role==='follower')return;if(Date.now()-(FLAG
 /* ---------- 日记本 UI ---------- */
 const BOOK={open:false,tab:'diary',view:null};
 const KIND_ICON={adopt:'🎉',home:'🏠',weather:'🌦️',play:'🎾',dino:'🦕',friend:'💞',rival:'💢',photo:'📸',life:'🐾'};
-{const el=document.createElement('div');el.id='book';el.innerHTML=`<div class="bk"><header><h3>📔 毛孩子日记</h3><button class="tab on" data-t="diary">日记</button><button class="tab" data-t="album">相册</button><button class="tab" data-t="dex">图鉴</button><button class="tab" data-t="trace">足迹</button><button class="x" title="关闭">✕</button></header><div class="body"></div></div>`;document.body.appendChild(el);
+{const el=document.createElement('div');el.id='book';el.innerHTML=`<div class="bk"><header><h3>📔 毛孩子日记</h3><button class="tab on" data-t="diary">日记</button><button class="tab" data-t="album">相册</button><button class="tab" data-t="dex">图鉴</button><button class="tab" data-t="trace">足迹</button><button class="tab" data-t="hab">家风</button><button class="x" title="关闭">✕</button></header><div class="body"></div></div>`;document.body.appendChild(el);
   el.addEventListener('pointerdown',e=>{if(e.target===el)toggleBook(false);});el.querySelector('.x').onclick=()=>toggleBook(false);
   el.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{BOOK.tab=b.dataset.t;BOOK.view=null;renderBook();});}
 function toggleBook(v){BOOK.open=v??!BOOK.open;$('book').classList.toggle('show',BOOK.open);if(BOOK.open){BOOK.view=null;renderBook();}}
@@ -4075,6 +4088,7 @@ async function renderBook(){const el=$('book'),body=el.querySelector('.body');el
       if(o){const d=new Date(o.t);sub.textContent=`${d.getMonth()+1}月${d.getDate()}日首次拍到 · 共 ${o.n||1} 次`;}else sub.textContent=hint;
       c.append(pic,t,sub);grid.appendChild(c);}
     body.appendChild(grid);eggList(body);return;}
+  if(BOOK.tab==='hab'){renderHab(body);return;}
   if(BOOK.tab==='trace'){const old=(await albumAll()).filter(x=>x.caption.startsWith('👣'));if(BOOK.tab!=='trace')return;renderTrace(body,old);return;}
   const all=await albumAll();
   if(BOOK.view){const ph=all.find(x=>x.id===BOOK.view);if(!ph){BOOK.view=null;return renderBook();}
@@ -4096,7 +4110,7 @@ async function adopt(){
   if(variant.glb&&!GLB_LOADED.has(variant.glb)){adopting=true;toast('新成员正在赶来的路上…');await loadGLB([variant.glb]);adopting=false;}
   const used=new Set(pets.map(p=>p.name)),name=pick(NAME_POOL.filter(n=>!used.has(n)))||('小毛'+PID);
   const p=new Pet({name,species:sp,variant,trait:pick(Object.keys(TRAITS)),pos:randomFreePoint(null,0,.8)});
-  p.pos.y=7;p.vel.set(0,0,0);p.newbie=true;p.setState('fall',99);addCard(p);
+  p.pos.y=7;p.vel.set(0,0,0);p.newbie=true;p.joined=Date.now();habBorn(p,true);p.setState('fall',99);addCard(p);
   if(shownSp.size&&!shownSp.has(sp)){shownSp.add(sp);applyFilter();}
   toast(`🎉 欢迎新成员「${name}」(${variant.breed}·${p.trait.label}) 入住！`);selectPet(p,true);diary(`新成员「${name}」(${variant.breed}·${p.trait.label}) 住进了家里。`,'adopt');saveGame();
 }
@@ -4300,9 +4314,9 @@ function openDetail(p){
   $('dName').textContent=p.name;const sx=$('dSex');sx.className='sex '+p.sex;sx.textContent=p.sex==='m'?'♂':'♀';
   $('dTags').innerHTML='';[[p.sp.emoji+' '+p.sp.label],[p.v.breed||p.sp.label],[p.trait.label]].forEach(([t])=>{const c=document.createElement('span');c.className='chip';c.textContent=t;$('dTags').appendChild(c);});
   $('dBio').textContent=p.bio;
-  $('dKv').innerHTML='';[['品种',p.v.breed||p.sp.label],['年龄',p.age],['生日',p.birthday],['体重',p.weight],['性格',p.trait.label],['好朋友',friendsOf(p).slice(0,3).map(o=>o.name).join('、')||'还在找'],['死对头',rivalsOf(p).slice(0,2).map(o=>o.name).join('、')||'没有']].forEach(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;$('dKv').append(dt,dd);});
+  $('dKv').innerHTML='';[['品种',p.v.breed||p.sp.label],['年龄',p.age],['生日',p.birthday],['体重',p.weight],['性格',p.trait.label],['好朋友',friendsOf(p).slice(0,3).map(o=>o.name).join('、')||'还在找'],['死对头',rivalsOf(p).slice(0,2).map(o=>o.name).join('、')||'没有'],...(habMentor(p)?[['师父',habMentor(p)]]:[])].forEach(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;$('dKv').append(dt,dd);});
   const chips=(el,arr)=>{el.innerHTML='';arr.forEach(t=>{const c=document.createElement('span');c.className='chip';c.textContent=t;el.appendChild(c);});};
-  chips($('dLikes'),p.likes);chips($('dHates'),p.hates);
+  chips($('dLikes'),p.likes);chips($('dHates'),p.hates);if(!p.hab)habBorn(p);habChips(p,$('dHab'));
   updateDetail(true);$('detail').classList.add('show');Sound.chime();
 }
 function closeDetail(){const p=detailPet;detailPet=null;$('detail').classList.remove('show');if(p&&p.state==='pose')p.decide();}
@@ -4555,7 +4569,7 @@ function updYard(dt,T){SNOWFX.tick(dt);
         growBed(G.g,k);G.g.userData.beds[k].soil.material.color.set(0x7a5640).lerp(_soilWet,moistOf(k)*.75);
         if(growthOf(k)>=1){if(!q.rp){q.rp=1;const C=CROPS[q.c];toast(`${C.e} 菜园里的${C.name}熟了，点一下就能收`);}const c=toWorld(G,BEDS[k].x+rand(-1.2,1.2),BEDS[k].z+rand(-.5,.5));if(Math.random()<.3)spawn(TEX.star,V3(c.x,GY+rand(.5,1),c.z),{vel:V3(0,.35,0),life:1.2,size:.2,grow:-.4,spin:2});}}
       crateFill(G);farmUI();}}
-  farmTick(dt,T);traceTick(dt);napShape(dt);sxTick(dt,T);
+  farmTick(dt,T);traceTick(dt);napShape(dt);habTick(dt);sxTick(dt,T);
   const f=yardItem('campfire');FIRE.on=!!f&&nightT>.35&&dryDay();FIRE.k=damp(FIRE.k,FIRE.on?1:0,.8,dt);
   for(const it of DECOR.items){const u=it.g.userData;
     if(u.fire){const F=u.fire,k=FIRE.k;F.fl.visible=F.ep.visible=k>.02;F.fm.uniforms.uT.value=T;F.fm.uniforms.uK.value=k;F.coal.material.emissiveIntensity=k*(1.6+Math.sin(T*5)*.4);
@@ -4644,6 +4658,85 @@ function farmTick(dt,T){const G=yardItem('garden');
     else if(b.st==='out'){const u=clamp(b.t/2.2,0,1);g.position.lerpVectors(b.f,b.a,u*u*.6+u*.4);flap=b.t>0?1:0;if(u>=1){b.st='off';g.visible=false;}}
     if(b.st!=='off')up++;b.ws.forEach((w,i)=>{const q=i?1:-1;w.rotation.z=flap?q*Math.sin(T*34+b.h)*.9:0;w.rotation.y=flap?0:q*1.15;});}
   if(!up)FARM.bSt=null;}
+/* ---------- 家风：习惯会传染 ----------
+   每只生来带一两样毛病（按名字算死的）。谁在旁边看见了就可能跟着做，交情越好、来得越晚越容易学；做多了就学会，学会了还能再传给别人；老不做会忘。
+   存在 p.hab[id]={s 熟练度 0~1, L 学会了没, n 天生的, f 跟谁学的, by:{名字:贡献}, v 附带的值（认哪张垫子）}，跟着宠物存档走，只有主在改 */
+/* 位置空着，也没有别的毛孩子占着或正要过去 */
+const habFree=(p,x,z,out)=>(out?yardFree(x,z,p.rad+.05):isFree(x,z,p.rad))&&!pets.some(o=>{if(o===p||o.hidden||!!o.out!==!!out)return false;const m=o.cr+p.cr+.3,t=['habGo','goSpot'].includes(o.state)&&o.target;return Math.hypot(o.pos.x-x,o.pos.z-z)<m||(t&&Math.hypot(t.x-x,t.z-z)<m);});
+const HAB_IN=p=>!p.out,HAB_OUT=p=>p.out&&!p.swimming&&dryDay();
+const HABITS={
+  raid:{e:'🥕',n:'偷菜',d:'趁没人看着，溜进菜园啃两口',ok:p=>HAB_OUT(p)&&!!raidBed(),go:(p,v,b)=>{const k=b&&b.raidK&&cropOf(b.raidK)?b.raidK:raidBed();if(!k)return false;p.raidK=k;p.guard=null;const [a,c]=bedSide(k);p.goSpot(a,c,'nibble',rand(6,9),pick(['嘘…','就吃一口']));return true;}},
+  dig:{e:'🕳️',n:'刨坑',d:'找块草地埋头就刨，也不知道在找什么',ok:p=>HAB_OUT(p)&&WX.snow<.5,go:p=>{p.weedBed=null;p.setState('dig',rand(4,7));return true;}},
+  swim:{e:'🏊',n:'下湖游泳',d:'见水就往里跳',ok:p=>HAB_OUT(p)&&WX.snow<.3&&nightT<.6&&!(p.swimCD>0),go:p=>{p.goSwim();return true;}},
+  duck:{e:'🦆',n:'看鸭子',d:'蹲在湖边，一看就是半天',ok:p=>HAB_OUT(p)&&nightT<.6,go:(p,v,b)=>{const a=b&&b.spot?lakeAngle(b.spot.x,b.spot.z)+pick([-.16,.16]):lakeAngle(p.pos.x,p.pos.z)+rand(-.5,.5);for(let i=0;i<14;i++){const q=lakeAt(a+rand(-.03,.03)*i,1.28+Math.random()*.2);if(habFree(p,q.x,q.z,1)){p.goSpot(V3(q.x,GY,q.z),OUT.pond.c,'sit',rand(12,22),pick(['嘎?','（盯）','好肥…']));return true;}}return false;}},
+  crow:{e:'🌾',n:'给稻草人请安',d:'路过菜园总要在稻草人跟前坐一会儿',ok:p=>HAB_OUT(p)&&!!yardItem('garden'),go:p=>{const G=yardItem('garden'),c=toWorld(G,0,-2.75);for(let i=0;i<24;i++){const q=toWorld(G,rand(-1.5,1.5),pick([-3.9,-1.7,-.1,-.1])+rand(-.25,.25));if(habFree(p,q.x,q.z,1)){p.goSpot(q,c,'sit',rand(8,14),pick(['早呀','今天也辛苦了','（点点头）']));return true;}}return false;}},
+  sill:{e:'🪟',n:'守着窗户',d:'够得着的趴窗台，够不着的在底下仰着头陪看',ok:HAB_IN,go:p=>{if(p.isCat&&p.goWatch())return true;const s=surfaces.find(q=>q.name==='窗台');if(!s)return false;const x=(s.x??(s.x0+s.x1)/2),z=(s.z??(s.z0+s.z1)/2);for(let i=0;i<14;i++){const q=V3(x+rand(-1.9,1.9),0,z+rand(1.1,2));if(habFree(p,q.x,q.z)){habGo(p,q,{x:q.x,z:z-3},'sit',rand(10,18));return true;}}return false;}},
+  night:{e:'🌙',n:'半夜跑酷',d:'大家都睡了，它开始满屋子冲刺',ok:p=>HAB_IN(p)&&(tod>=22||tod<5),go:p=>{p.setState('zoomies',22);p.zoomN=4+Math.floor(Math.random()*3);p.target=randomFreePoint(p.pos,6,p.rad+.2);return true;}},
+  door:{e:'🚪',n:'傍晚守门口',d:'天快黑时坐在门边往外看，像在等谁回来',ok:p=>HAB_IN(p)&&tod>16.8&&tod<19.8,go:p=>{const d=nearestDoor(p.pos,'in');for(let i=0;i<24;i++){const dx=d.out.x-d.in.x,dz=d.out.z-d.in.z,l=Math.hypot(dx,dz)||1,v=pick([-1,1])*rand(1.05,2.6),w=rand(0,.8),q=V3(d.in.x-dx/l*w-dz/l*v,0,d.in.z-dz/l*w+dx/l*v);/* 坐在门两边，别堵着路 */if(habFree(p,q.x,q.z)){habGo(p,q,{x:q.x+dx,z:q.z+dz},'sit',rand(16,28));return true;}}return false;}},
+  wake:{e:'⏰',n:'叫早',d:'自己醒了就挨个把别人叫起来',ok:p=>HAB_IN(p)&&tod>=6&&tod<9.5&&pets.some(o=>o!==p&&!o.out&&!o.surface&&!o.hidden&&o.state==='sleep'),go:p=>{const L=pets.filter(o=>o!==p&&!o.out&&!o.surface&&!o.hidden&&o.state==='sleep');if(!L.length)return false;const o=nearest(L,p.pos),a=Math.atan2(p.pos.x-o.pos.x,p.pos.z-o.pos.z),r=o.cr+p.cr+.35;habGo(p,freeNear(V3(o.pos.x+Math.sin(a)*r,0,o.pos.z+Math.cos(a)*r),p.rad),o.pos,'greet',1.8,()=>{p.sayRaw(pick(['起床啦!','天亮了!','别睡了!']),1);setTimeout(()=>{if(o.state==='sleep'){o.setState('stretch',2);o.sayRaw(pick(['再五分钟…','嗯…?','谁啊…']),1);}},700);});return true;}},
+  loaf:{e:'🍞',n:'揣手手',d:'把爪子收到肚子底下，趴成一块面包',ok:p=>!p.swimming&&(HAB_IN(p)||HAB_OUT(p)),go:p=>{p.setState('loaf',rand(9,16));return true;}},
+  spin:{e:'🌀',n:'饭前转一圈',d:'不转这一圈，饭就不香',eat:true},
+  bed:{e:'🛏️',n:'认垫子',d:'别的垫子不睡，就认那一张',sleep:true}};
+const HAB_BORN={cat:['sill','night','loaf','bed','duck'],dog:['dig','swim','door','spin','wake','crow'],bunny:['raid','dig','bed','loaf','duck']};
+const habKnows=(p,h)=>!!(p.hab&&p.hab[h]&&p.hab[h].L),habHash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>13;h=Math.imul(h,0x5bd1e995);return (h^h>>>15)>>>0;};
+const habYoung=p=>p.joined&&Date.now()-p.joined<7*864e5,habCan=(p,h)=>HABITS[h]&&!p.hidden;
+/* 天生的毛病 */
+function habBorn(p,few){if(p.hab)return;p.hab={};const k=habHash(p.name),L=HAB_BORN[p.voice]||HAB_BORN.cat,used=h=>pets.filter(q=>q!==p&&q.hab&&q.hab[h]&&q.hab[h].n).length;
+  const add=()=>{const F=[...new Set(L)].filter(h=>!p.hab[h]);F.sort((x,y)=>used(x)-used(y)||habHash(p.name+x)-habHash(p.name+y));const h=F[0];p.hab[h]={s:.85,L:1,n:1,f:null};if(h==='bed')p.hab[h].v=(k>>>9)%beds.length;};/* 家里谁都没有的毛病优先，免得大家一个样 */
+  if(few&&k%2)return;add();if(!few&&(k>>>4)%5<2)add();}
+/* 走到某处，转过身，再做动作（屋里用；院子里有 goSpot） */
+function habGo(p,q,face,after,dur,cb){p.setState('habGo',14);p.target=q;p.habS={f:{x:face.x,z:face.z},after,dur,cb,a:0};}
+/* 轮到它自己拿主意时，偶尔犯一次毛病 */
+function habDecide(p){if(!p.hab)habBorn(p);const now=performance.now();if(now<(p.habCd||0)||p.needs.hunger<24||p.needs.energy<20||p.surface||p.swimming)return false;
+  if(habYoung(p)&&!p.out&&Math.random()<.3&&habTail(p))return true;
+  if(Math.random()>.45)return false;const L=Object.entries(p.hab).filter(([h,q])=>q.L&&HABITS[h].go&&HABITS[h].ok(p));if(!L.length)return false;
+  const wt=([k,q])=>q.s*(k==='loaf'?.4:1);let r=Math.random()*L.reduce((a,x)=>a+wt(x),0),h=L[0][0];for(const [k,q] of L){r-=wt([k,q]);if(r<=0){h=k;break;}}
+  if(!HABITS[h].go(p,p.hab[h].v))return false;p.habCd=now+rand(50,120)*1e3;habShow(p,h);return true;}
+/* 新来的认一只老的，跟在它屁股后面 */
+function habElder(p){let e=pets.find(q=>q.name===p.elder);if(!e){const L=pets.filter(q=>q!==p&&!habYoung(q));if(!L.length)return null;e=L.reduce((a,b)=>rel(p,b)>rel(p,a)?b:a);if(SYNC.role!=='follower'){p.elder=e.name;bumpRel(p,e,25);diary(`${p.name} 刚来，谁也不认识，先跟在 ${e.name} 后面。`,'friend');}}return e;}
+function habTail(p){const e=habElder(p);if(!e||e.hidden||e.out||e.surface||e.busy()||d2(e.pos,p.pos)<1.6)return false;const a=e.heading+Math.PI+rand(-.7,.7),r=e.cr+p.cr+.5,q=freeNear(V3(e.pos.x+Math.sin(a)*r,0,e.pos.z+Math.cos(a)*r),p.rad);habGo(p,q,e.pos,'sit',rand(4,8));return true;}
+/* 做给别人看：旁边闲着的可能跟着学 */
+function habShow(p,h){habUse(p,h);const R=p.out?10:5.5;let n=0;
+  const L=pets.filter(o=>o!==p&&habCan(o,h)&&o.out===p.out&&!o.surface&&!o.swimming&&['idle','wander','sit','loaf','sniff','groom'].includes(o.state)&&d2(o.pos,p.pos)<R&&!(o.name===FLAGS.sxDog&&o.spot)).sort((a,b)=>rel(p,b)-rel(p,a));
+  for(const o of L){if(!o.hab)habBorn(o);const c=clamp((rel(p,o)+15)/95,.06,1),y=habYoung(o)?2:1,k=c*y*(o.elder===p.name&&y>1?2.4:1);if(!HABITS[h].go){habLearn(o,h,p,(.012+(Math.random()<.4?.07:0))*k);continue;}habLearn(o,h,p,.012*k);if(n>=2||performance.now()<(o.copyCd||0)||Math.random()>.2+.6*Math.min(1,k))continue;n++;o.copyCd=performance.now()+rand(40,80)*1e3;
+    setTimeout(()=>habCopy(o,h,p,k),rand(900,2600)*(n));}}
+function habCopy(o,h,p,k){if(o.hidden||o.busy()||o.surface||o.swimming||o.out!==p.out||!['idle','wander','sit','loaf','sniff','groom'].includes(o.state)||!HABITS[h].go||!HABITS[h].ok(o)||!HABITS[h].go(o,p.hab[h]&&p.hab[h].v,p))return;
+  if(!habKnows(o,h))o.sayRaw(pick(['我也来!','这样吗?','等等我!','学一下~','是这么弄的?']),Math.random()<.5);habLearn(o,h,p,.1*k*({curious:1.4,playful:1.15,aloof:.6}[o.traitKey]||1)+.02);}
+function habUse(p,h){const q=p.hab&&p.hab[h];if(q&&SYNC.role!=='follower')q.s=Math.min(1,q.s+.012);}
+function habLearn(o,h,p,a){if(SYNC.role==='follower'||!a)return;a*=.42;/* 按 simPets 量过：整个家开着时，差不多几个小时学会一样 */const q=o.hab[h]||(o.hab[h]={s:0,by:{}});if(q.L){q.s=Math.min(1,q.s+a*.4);return;}
+  q.s=Math.min(1,q.s+a);q.by=q.by||{};q.by[p.name]=(q.by[p.name]||0)+a;if(h==='bed')q.v=p.hab.bed.v;if(q.s<.5)return;
+  const f=Object.entries(q.by).sort((x,y)=>y[1]-x[1])[0][0],m=pets.find(x=>x.name===f)||p,H=HABITS[h];q.L=1;q.f=f;q.t=Date.now();delete q.by;q.s=.6;
+  const mine=Object.entries(o.hab).filter(([k,x])=>x.L&&!x.n&&k!==h).sort((x,y)=>x[1].s-y[1].s);if(mine.length>=4)delete o.hab[mine[0][0]];/* 记不住太多 */
+  bumpRel(o,m,6);fx('star',o.headPos(.35));diary(o.voice!==m.voice&&Math.random()<.7?`${o.name} 学会了${H.n}。一只${o.sp.label.slice(0,1)}，跟着 ${m.name} 混久了，也这样了。`:pick([`${o.name} 学会了${H.n}，一看就是跟 ${m.name} 学的。`,`${m.name} 的老毛病传给了 ${o.name}：${H.n}。`,`${o.name} 今天也开始${H.n}了，${m.name} 在旁边看着，很得意。`]),'home');
+  if(!WP)toast(`${H.e} ${o.name} 跟 ${m.name} 学会了「${H.n}」`);try{saveGame();}catch(e){}}
+/* 老不做就生疏：每天掉一点，天生的掉不没 */
+const HAB={t:0};
+function habTick(dt){HAB.t-=dt;if(HAB.t>0||SYNC.role==='follower')return;HAB.t=60;const now=Date.now(),d=Math.min(3,(now-(FLAGS.habT||now))/864e5);FLAGS.habT=now;for(const p of pets){if(!p.hab)habBorn(p);habFade(p,d);}}
+function habFade(p,d){for(const h of Object.keys(p.hab)){const q=p.hab[h];if(!HABITS[h]){delete p.hab[h];continue;}q.s-=d*(q.L?.05:.07);if(q.n)q.s=Math.max(.6,q.s);else if(q.L&&q.s<.25){delete p.hab[h];diary(`${p.name} 好久没${HABITS[h].n}了，好像已经忘了这回事。`,'home');}else if(!q.L&&q.s<=0)delete p.hab[h];}}
+/* 院子里的毛病会让它更想出门 */
+const habOut=p=>{if(!p.hab||!dryDay()||nightT>.5||p.needs.energy<30||p.needs.hunger<35)return 0;let w=0;for(const h of ['raid','dig','swim','duck','crow'])if(p.hab[h]&&p.hab[h].L)w+=.45*p.hab[h].s;return Math.min(1,w);};
+/* 谁带大的：跟同一只学了两样以上 */
+function habMentor(p){const n={};for(const q of Object.values(p.hab||{}))if(q.L&&q.f)n[q.f]=(n[q.f]||0)+1;const t=Object.entries(n).sort((a,b)=>b[1]-a[1])[0];return t&&t[1]>=2?t[0]:p.elder&&n[p.elder]?p.elder:null;}
+const habBedName=(h,q)=>h==='bed'&&q.v!=null?`（${['绿','粉','黄','蓝'][q.v]||''}的）`:'';
+function habChips(p,el){el.innerHTML='';const L=Object.entries(p.hab||{}).filter(([h,q])=>q.L||q.s>.15).sort((a,b)=>(b[1].L||0)-(a[1].L||0)||b[1].s-a[1].s);if(!L.length){const c=document.createElement('span');c.className='chip';c.textContent='还是一张白纸';el.appendChild(c);}
+  for(const [h,q] of L){const H=HABITS[h],c=document.createElement('span'),i=document.createElement('i');c.className='chip'+(q.L?'':' ing');c.title=H.d;c.textContent=`${H.e} ${H.n}${habBedName(h,q)}`;i.textContent=q.L?(q.n?'天生的':`跟${q.f}学的`):'正在学';c.appendChild(i);el.appendChild(c);}}
+/* 日记本「家风」页 */
+function renderHab(body){const box=document.createElement('div');box.className='hb';const el=(t,c,x)=>{const d=document.createElement(t);if(c)d.className=c;if(x!=null)d.textContent=x;return d;};
+  const stat=Object.keys(HABITS).map(h=>{const K=pets.filter(p=>habKnows(p,h));return {h,K,got:K.filter(p=>!p.hab[h].n).length};}).filter(x=>x.K.length).sort((a,b)=>b.got-a.got||b.K.length-a.K.length),top=stat[0];
+  box.appendChild(el('p','lead',top&&top.got?`这个家的家风是「${HABITS[top.h].n}」，${top.K.length} 只都会。`:'现在各过各的，还没有谁教会过谁。住得久了，毛病会传染。'));
+  const chip=(p,name)=>{const c=el('button','hp',p?p.name:name);c.type='button';if(p){const d=el('i');d.style.background='#'+new THREE.Color(p.v.color).getHexString();c.prepend(d);c.onclick=()=>{toggleBook(false);openDetail(p);};}else c.disabled=true;return c;};
+  const M=new Map();for(const p of pets){const m=habMentor(p);if(m){if(!M.has(m))M.set(m,[]);M.get(m).push(p);}}
+  if(M.size){box.appendChild(el('h4',null,'谁带大的谁'));for(const [m,S] of [...M].sort((a,b)=>b[1].length-a[1].length)){const r=el('div','hm');r.append(chip(pets.find(p=>p.name===m),m),el('span',null,'带出了'),...S.map(p=>chip(p)));box.appendChild(r);}}
+  const seen=stat.filter(x=>x.got),rest=stat.filter(x=>!x.got);
+  if(seen.length)box.appendChild(el('h4',null,'传下来的'));
+  for(const {h,K} of seen){const H=HABITS[h],c=el('div','hc'),t=el('div','ht');t.append(el('b',null,`${H.e} ${H.n}`),el('span',null,H.d));c.appendChild(t);const done=new Set();
+    const node=(p,name)=>{const n=el('div','hn');n.appendChild(chip(p,name));if(p)done.add(p);const kids=K.filter(q=>!q.hab[h].n&&q.hab[h].f===(p?p.name:name)&&!done.has(q));if(kids.length){const k=el('div','hk');kids.forEach(q=>done.add(q));kids.forEach(q=>k.appendChild(node(q)));n.appendChild(k);}return n;};
+    const roots=K.filter(p=>p.hab[h].n),got=new Set(K.filter(p=>!p.hab[h].n).map(p=>p.hab[h].f)),solo=roots.filter(p=>!got.has(p.name));roots.filter(p=>got.has(p.name)).forEach(p=>c.appendChild(node(p)));
+    for(const n of got)if(!K.some(p=>p.name===n))c.appendChild(node(null,n));/* 师父自己已经忘了 */
+    for(const p of K)if(!done.has(p)&&!solo.includes(p))c.appendChild(node(p));/* 互相教的 */
+    if(solo.length){const r=el('div','hs');r.append(el('span',null,'本来就会'),...solo.map(p=>chip(p)));c.appendChild(r);}box.appendChild(c);}
+  if(rest.length){box.appendChild(el('h4',null,'各自的老毛病'));for(const {h,K} of rest){const H=HABITS[h],r=el('div','hm');const b=el('b',null,`${H.e} ${H.n}`);b.title=H.d;r.append(b,...K.map(p=>chip(p)));box.appendChild(r);}}
+  body.appendChild(box);}
 /* ---------- 日子会留下痕迹 ---------- */
 function wearLoad(){if(typeof FLAGS.wear!=='string'||!FLAGS.wear.startsWith('w2:')||FLAGS.wear===WEAR.seen)return;WEAR.seen=FLAGS.wear;WEAR.dec(FLAGS.wear);const ms=Date.now()-(FLAGS.wearT||Date.now());if(ms>6e5){WEAR.fade(ms);WEAR.push();}}
 wearLoad();
@@ -4936,7 +5029,7 @@ function tick(){
   WSIM.step(dt);POST.render();
   if(detailPet){renderPortrait();detailTimer-=dt;if(detailTimer<=0){detailTimer=.3;updateDetail();}}
   updateLabels();
-  if(first){first=false;$('loading').classList.add('hide');setTimeout(()=>toast('欢迎回家！点一下撸毛，双击看档案 (๑•̀ㅂ•́)و✧'),600);}
+  if(first){first=false;$('loading').classList.add('hide');setTimeout(()=>toast('欢迎回家！(๑•̀ㅂ•́)و✧'),600);}
 }
 tick();
 if(WP){
@@ -4947,7 +5040,7 @@ if(WP){
 }
 /* 快进宠物（测试用，不渲染） */
 function simPets(dt,t){updYard(dt,t);for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
-window.__cafe={SX,EGG,FLAGS,DUCK,throwBread,duckPat,sxClick,setRay,letterShow,moonAge,LETTERS,oldPhoto,WEAR,TRACE,traceDraw,traceFinish,napShape:()=>{napT=0;napShape(1);},beds,LOD,lodSt:()=>lodSt,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,wxGround,SNOWL,SNOWFX,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,FARM,BEDS,CROPS,cropOf,moistOf,weedOf,giantOf,bedWater,bedWeed,bedHarvest,bedPlant,basketServe,farmOpen,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={HABITS,habShow,habBorn,habDecide,habFade,habLearn,habMentor,habCopy,openDetail,REL,nightOf:()=>nightT,SX,EGG,FLAGS,DUCK,throwBread,duckPat,sxClick,setRay,letterShow,moonAge,LETTERS,oldPhoto,WEAR,TRACE,traceDraw,traceFinish,napShape:()=>{napT=0;napShape(1);},beds,LOD,lodSt:()=>lodSt,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,wxGround,SNOWL,SNOWFX,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,FARM,BEDS,CROPS,cropOf,moistOf,weedOf,giantOf,bedWater,bedWeed,bedHarvest,bedPlant,basketServe,farmOpen,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>

@@ -79,3 +79,5 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 - **垫子的窝**：`FLAGS.nap[i]={m 分钟, by:{名字:分钟}}`，`napShape` 改垫芯顶点和顶点色；垫芯不能进 `mergeStatic`。
 - **足迹图**：`FLAGS.trace={d,p:{名字:字符串}}`，一个字符一个位置；换日时 `traceFinish` 画成 1080×1440 存进相册，标题以 👣 开头（相册页会过滤掉，归「足迹」页）。相册上限 240 张（`server.py` 的 `MAX_PHOTOS` 和 `idbAll` 的裁剪要一致）。
 - **院子里的事**：`SX / sxTick / sxClick / sxDecide / EGGS / LETTERS`。说明只写在 `docs/剧透.md`；**提交说明、README、界面文案、跟用户的对话里都不要说破**，用户想自己发现。
+- **家风**：`HABITS`（每样习惯的 `ok` 能不能做、`go` 怎么做；`eat`/`sleep` 两样挂在吃饭和睡觉里）、`habDecide`（自己拿主意时犯毛病）、`habShow → habCopy → habLearn`（旁边的看见、跟做、学会）、`habTick/habFade`（生疏）。数据在 `p.hab / p.joined / p.elder`，随宠物存档走，只有主在改。加新习惯要三种动物都做得了，位置用 `habFree` 挑，别堵门口；调快慢用 `simPets` 加假时钟量，别拍脑袋。
+- **工具提示 `#hint` 不常驻**：`hintShow` 每种工具每次打开页面只露一次，几秒后收起。用户明确不要常驻提示。
