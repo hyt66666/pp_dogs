@@ -64,7 +64,8 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 ## 前院（菜园 / 野餐角 + 篝火 / 游乐场）
 - 都是 `DECOR_KINDS` 里的普通摆件（`big:true`），能挪能删。功能点位一律用 `toWorld(it,x,z)` 从摆件坐标算，**不要写死世界坐标**。
 - 存档最外层的 `dv` 是摆件版本：没有 `dv` 的存档来自旧版页面（会丢掉不认识的摆件），`applyRemote` 忽略它的布景，启动时 `decorMigrate` 补上。以后再加默认摆件就把 `dv` 加一。
-- 菜地 `FLAGS.garden[k]={t 种下时间,b 额外天数,w 上次浇水}`，成熟度 `growthOf(k)` 按真实时间算；植株只在成长跨过 2.5% 时重拼（`growBed`）。
+- 菜地：`BEDS` 是四畦的位置（键名是历史遗留的地块 id，**不代表种的是什么**，作物用 `cropOf(k)`），`CROPS` 是六种作物的参数。存档 `FLAGS.garden[k]={c 作物,t 种下时间,b 额外天数,w 上次浇透,wd 上次除草,q 照料次数,rp 熟了提醒过}`，老存档缺的字段由 `gardenState()` 补上。`growthOf / moistOf / weedOf / giantOf` 都按真实时间现算；植株在 `growBed` 里按 `U.key` 变化才重拼。
+- 菜园操作 `bedWater / bedWeed / bedHarvest / bedPlant / basketServe`，面板 `#farm`（`farmOpen / farmUI`）；壁纸没有面板，点菜地直接收或浇。菜筐存 `FLAGS.basket`。动画（水壶、飞进筐的菜、麻雀）在 `farmTick`。宠物侧：`weedBed`（狗除草，借 `dig` 状态）、`raidK / guard`（兔子偷吃被狗赶）。
 - 跑障碍：`AG` 路线表 + `agility` 状态，不走寻路、不受 `OUT.obst` 阻挡；改器材位置要同时改 `AG`。
 - 去某个点位待着用 `goSpot(pos,face,after,dur)`，围坐点在 `SEATS`。篝火 `FIRE`：天黑且没下雨雪才点。
 - `sun.shadow.camera` 扩到 ±42/±35，`SUN_EXT` 和贴图大小（5120/2560）一起改的，三处要同步。

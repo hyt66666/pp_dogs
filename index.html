@@ -127,6 +127,21 @@ body.lowq .toast{backdrop-filter:none;-webkit-backdrop-filter:none;background:rg
 #wxBtn{display:flex;align-items:center;gap:6px;padding:0 13px 0 10px;border-radius:99px;font:inherit;font-size:13px;font-weight:600;color:var(--g-txt);cursor:pointer;white-space:nowrap}
 #wxBtn .ico{width:17px;height:17px;color:var(--g-indigo)}#wxBtn .ic{display:grid}
 #wxBtn.manual #wxLb::after{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff7a6b;margin-left:6px;vertical-align:middle}
+/* 菜园面板 */
+#farm{position:fixed;left:18px;top:72px;width:276px;padding:14px 15px 13px;border-radius:20px;z-index:7;font-size:12.5px;color:var(--g-txt);box-sizing:border-box;opacity:0;visibility:hidden;pointer-events:none;transform:translateX(-8px);transition:opacity .2s,transform .2s,visibility .2s}
+#farm.show{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+#farm h4{margin:0 0 10px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}#farm h4 .em{font-size:19px}#farm h4 small{overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:400;color:var(--g-mut);margin-left:2px}
+#farm h5{margin:12px 0 7px;font-size:12px;font-weight:600;color:var(--g-mut)}
+#farm button{border:none;font:inherit;cursor:pointer;color:var(--g-txt);background:rgba(255,255,255,.5);box-shadow:var(--g-btn);border-radius:11px;transition:background .15s}#farm button:hover:not(:disabled){background:rgba(255,255,255,.8)}#farm button:disabled{opacity:.55;cursor:default}
+#farm h4 button{flex:none;margin-left:auto;width:24px;height:24px;border-radius:50%;padding:0;line-height:1;font-size:15px;color:var(--g-mut)}
+#farm .fr{display:flex;align-items:center;gap:9px;margin:6px 0}#farm .fr i{flex:1;height:7px;border-radius:9px;background:rgba(120,90,70,.16);overflow:hidden}#farm .fr b{display:block;height:100%;border-radius:9px;transition:width .4s}
+#farm .fn{margin:8px 0 0;font-size:11.5px;color:var(--g-mut);line-height:1.5}
+#farm .fb{display:flex;gap:8px;margin-top:10px}#farm .fb button{flex:1;padding:8px 0;font-weight:600}#farm button.pri,#farm button.pri:hover:not(:disabled){background:var(--g-primary);color:#fff;box-shadow:var(--g-primary-sh)}
+#farm .fc{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#farm .fc button{padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:12px;min-height:58px;justify-content:center}#farm .fc span{font-size:17px}#farm .fc small{font-size:10.5px;color:var(--g-mut)}
+#farm .fc button.on{outline:2px solid rgba(255,130,100,.85);outline-offset:-2px}#farm .fc button.arm{background:rgba(255,190,170,.85);font-size:11px}
+#farm .fk{display:flex;flex-wrap:wrap;gap:6px}#farm .fk button{padding:6px 10px}#farm .fk em{font-style:normal;font-size:11.5px;color:var(--g-mut)}
+@media (max-width:820px){#farm{top:102px;left:12px;width:min(276px,calc(100vw - 24px));max-height:calc(100vh - 230px);overflow:auto}}
+@media (max-height:640px){#farm{max-height:calc(100vh - 90px);overflow:auto}}
 #wxPanel{position:absolute;top:44px;right:0;width:256px;padding:13px 14px 11px;border-radius:18px;font-size:13px;opacity:0;pointer-events:none;visibility:hidden;transform:translateY(-6px);transition:opacity .2s,transform .2s,visibility .2s}
 #wxPanel.show{opacity:1;pointer-events:auto;visibility:visible;transform:none}
 @media (min-width:821px){body.wxOpen #toast{top:276px}}
@@ -272,7 +287,7 @@ body.decorOn #hint{bottom:166px}
   #topbar{top:58px;left:12px;transform:none}#wxPanel{right:auto;left:0}#settings{top:102px;left:12px;width:min(330px,calc(100vw - 24px));box-sizing:border-box}
 }
 /* 壁纸模式：只留场景和宠物头顶的气泡 */
-body.wallpaper #settings,body.wallpaper #decorBar,body.wallpaper #sideTab,body.wallpaper #status,body.wallpaper #topbar,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
+body.wallpaper #settings,body.wallpaper #farm,body.wallpaper #decorBar,body.wallpaper #sideTab,body.wallpaper #status,body.wallpaper #topbar,body.wallpaper #side,body.wallpaper #hint,body.wallpaper #toolbar,body.wallpaper #toast,
 body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpaper #book{display:none!important}
 /* 日记本 + 相册 */
 #book{position:fixed;inset:0;background:rgba(40,25,20,.4);display:none;place-items:center;z-index:18}
@@ -335,6 +350,7 @@ body.wallpaper #detail,body.wallpaper #photo,body.wallpaper #flash,body.wallpape
 </aside>
 
 <button id="sideTab" class="glass" type="button" title="展开宠物栏 (L)" aria-label="展开宠物栏"><span class="ic" data-i="chevL"></span><span class="ic" data-i="paw"></span><span>毛孩子</span><b id="sideTabN">0</b></button>
+<div id="farm" class="glass"></div>
 <div id="decorBar" class="glass"></div>
 <div id="hint"></div>
 <nav id="toolbar" class="glass">
@@ -1317,17 +1333,20 @@ const DECOR_KINDS={
     [-1.25,1.25].forEach(x=>{for(let i=0;i<9;i++)DM(new THREE.IcosahedronGeometry(.09+R()*.07,0),lf[i%2],x+(R()-.5)*.24,.2+i*.2,(R()-.5)*.24,g);});
     for(let i=0;i<16;i++){const a=R()*Math.PI;DM(new THREE.SphereGeometry(.07,7,5),std(FLOWER_C[Math.floor(R()*5)]),-Math.cos(a)*1.3+(R()-.5)*.2,1.98+Math.sin(a)*.72,(R()-.5)*.34+.06,g);}
     mergeGroup(g);}},
-  garden:{name:'菜园',icon:'carrot',big:true,obs:[[-3,-1.2,.75],[-1.9,-1.2,.75],[-.9,-1.2,.75],[3,-1.2,.75],[1.9,-1.2,.75],[.9,-1.2,.75],[-3,1.2,.75],[-1.9,1.2,.75],[-.9,1.2,.75],[3,1.2,.75],[1.9,1.2,.75],[.9,1.2,.75],[0,-2.75,.3],[4.2,1.6,.3]],build(g,R){
+  garden:{name:'菜园',icon:'carrot',big:true,obs:[[-3,-1.2,.75],[-1.9,-1.2,.75],[-.9,-1.2,.75],[3,-1.2,.75],[1.9,-1.2,.75],[.9,-1.2,.75],[-3,1.2,.75],[-1.9,1.2,.75],[-.9,1.2,.75],[3,1.2,.75],[1.9,1.2,.75],[.9,1.2,.75],[0,-2.75,.3],[4.2,1.6,.3],[-4.25,1.6,.6]],build(g,R){
     const log=std(0xa97850,{roughness:.9}),straw=std(0xe8c777,{roughness:1}),hat=std(0xb98a4e,{roughness:1}),cloth=std(0x8fb7d8,{roughness:.9}),red=std(0xe07a5f,{roughness:.9});
     for(const [k,b] of Object.entries(BEDS)){DM(RBox(3.3,.2,.12,.03),log,b.x,.1,b.z-.88,g);DM(RBox(3.3,.2,.12,.03),log,b.x,.1,b.z+.88,g);[-1.62,1.62].forEach(d=>DM(RBox(.12,.2,1.7,.03),log,b.x+d,.1,b.z,g));}
     DM(new THREE.CylinderGeometry(.045,.05,1.7,6),log,0,.85,-2.75,g);const arm=DM(new THREE.CylinderGeometry(.04,.04,1.3,6),log,0,1.15,-2.75,g);arm.rotation.z=Math.PI/2;
     DM(new THREE.CylinderGeometry(.2,.3,.62,9),cloth,0,1.0,-2.75,g);[-1,1].forEach(q=>{const c=DM(new THREE.CylinderGeometry(.1,.12,.46,8),cloth,q*.34,1.15,-2.75,g);c.rotation.z=Math.PI/2;for(let i=0;i<4;i++){const t=DM(new THREE.ConeGeometry(.03,.2,4),straw,q*.64,1.15+(R()-.5)*.1,-2.75+(R()-.5)*.1,g);t.rotation.z=-q*Math.PI/2;}});
     DM(new THREE.SphereGeometry(.21,12,9),straw,0,1.55,-2.75,g);DM(new THREE.CylinderGeometry(.36,.38,.04,14),hat,0,1.68,-2.75,g);DM(new THREE.CylinderGeometry(.17,.21,.2,12),hat,0,1.79,-2.75,g);DM(new THREE.TorusGeometry(.2,.03,6,14),red,0,1.72,-2.75,g).rotation.x=Math.PI/2;
     [-1,1].forEach(q=>DM(new THREE.SphereGeometry(.024,6,5),decorPost,q*.075,1.58,-2.55,g));DM(new THREE.TorusGeometry(.14,.04,6,12),red,0,1.36,-2.75,g).rotation.x=Math.PI/2;
-    const can=std(0x7fb8a4,{roughness:.45,metalness:.15});DM(new THREE.CylinderGeometry(.2,.23,.36,14),can,4.2,.18,1.6,g);const sp=DM(new THREE.CylinderGeometry(.03,.05,.42,7),can,4.45,.28,1.6,g);sp.rotation.z=-.9;DM(new THREE.CylinderGeometry(.08,.04,.07,9),can,4.62,.42,1.6,g).rotation.z=-.9;DM(new THREE.TorusGeometry(.15,.025,6,14,Math.PI*1.1),can,4.05,.32,1.6,g).rotation.z=.9;
-    mergeGroup(g);g.userData.beds={};
+    /* 菜筐：收下来的菜看得见 */
+    DM(RBox(1.05,.06,.8,.02),log,-4.25,.05,1.6,g);[[0,.4,1.05,.05],[0,-.4,1.05,.05]].forEach(([x,z,w,d])=>[.14,.3].forEach(y=>DM(RBox(w,.12,d,.02),log,-4.25+x,y,1.6+z,g)));[-.5,.5].forEach(x=>[.14,.3].forEach(y=>DM(RBox(.05,.12,.8,.02),log,-4.25+x,y,1.6,g)));
+    mergeGroup(g);
+    const can=std(0x7fb8a4,{roughness:.45,metalness:.15}),cg=new THREE.Group();DM(new THREE.CylinderGeometry(.2,.23,.36,14),can,0,.18,0,cg);const sp=DM(new THREE.CylinderGeometry(.03,.05,.42,7),can,.25,.28,0,cg);sp.rotation.z=-.9;DM(new THREE.CylinderGeometry(.08,.04,.07,9),can,.42,.42,0,cg).rotation.z=-.9;DM(new THREE.TorusGeometry(.15,.025,6,14,Math.PI*1.1),can,-.15,.32,0,cg).rotation.z=.9;
+    mergeGroup(cg);cg.position.set(4.2,0,1.6);g.add(cg);g.userData.can=cg;const bk=new THREE.Group();bk.position.set(-4.25,.1,1.6);g.add(bk);g.userData.crate=bk;g.userData.beds={};
     for(const [k,b] of Object.entries(BEDS)){const soil=DM(RBox(3.14,.16,1.66,.05),std(0x7a5640,{roughness:1}),b.x,.08,b.z,g);soil.material=soil.material.clone();for(let i=0;i<3;i++){const r=DM(new THREE.CapsuleGeometry(.13,2.7,3,8),soil.material,b.x,.14,b.z-.5+i*.5,g);r.rotation.z=Math.PI/2;r.scale.set(.6,1,1.1);}
-      const c=new THREE.Group();c.position.set(b.x,.18,b.z);g.add(c);g.userData.beds[k]={c,soil,g:-1,seed:Math.floor(R()*1e9)};growBed(g,k);}}},
+      const c=new THREE.Group();c.position.set(b.x,.18,b.z);g.add(c);g.userData.beds[k]={c,soil,key:'',seed:Math.floor(R()*1e9)};growBed(g,k);}}},
   picnic:{name:'野餐布',icon:'picnic',big:true,obs:[[.9,-.9,.35]],build(g,R){const cv=picnicTex(),cl=new THREE.MeshStandardMaterial({map:cv,roughness:.95,side:THREE.DoubleSide});
     const pg=new THREE.PlaneGeometry(3.5,3.5,18,18);pg.rotateX(-Math.PI/2);const pa=pg.attributes.position;for(let i=0;i<pa.count;i++){const x=pa.getX(i),z=pa.getZ(i),e=Math.max(Math.abs(x),Math.abs(z))/1.75;pa.setY(i,.035+(Math.sin(x*3.1+R()*.2)*Math.cos(z*2.7)+1)*.012+(e>.96?-.012:0));}pg.computeVertexNormals();DM(pg,cl,0,0,0,g).castShadow=false;
     const wk=std(0xc99a5b,{roughness:.9}),wk2=std(0xb07f45,{roughness:.9});DM(RBox(.8,.38,.5,.07),wk,.9,.23,-.9,g);DM(RBox(.86,.06,.56,.03),wk2,.9,.42,-.9,g);DM(new THREE.TorusGeometry(.33,.03,6,18,Math.PI),wk2,.9,.42,-.9,g);const cl2=DM(new THREE.PlaneGeometry(.5,.34),std(0xffffff,{side:THREE.DoubleSide}),1.05,.46,-.76,g);cl2.rotation.set(-1.1,0,.2);
@@ -1370,26 +1389,44 @@ const DECOR_KINDS={
     DM(new THREE.CylinderGeometry(.03,.32,.42,4),dark,2.6,.21,1.9,g).rotation.y=Math.PI/4;const sw=new THREE.Group();sw.position.set(2.6,.42,1.9);g.add(sw);DM(RBox(.85,.07,3.5,.03),wood,0,0,0,sw);[-1.6,1.6].forEach((z,i)=>DM(RBox(.87,.08,.32,.03),A[i],0,.004,z,sw));sw.rotation.x=.23;g.userData.saw={sw,a:.23,want:.23};}},
 };
 /* ---------- 前院用到的数据 ---------- */
-/* 菜地：d = 从种下到成熟要几天（真实时间），下雨和浇水会快一些 */
-const BEDS={sunflower:{x:-1.95,z:-1.2,d:5,name:'向日葵',e:'🌻',n:7},tomato:{x:1.95,z:-1.2,d:4,name:'番茄',e:'🍅',n:8},carrot:{x:-1.95,z:1.2,d:3,name:'胡萝卜',e:'🥕',n:15},pumpkin:{x:1.95,z:1.2,d:6,name:'南瓜',e:'🎃',n:4}};
+/* 菜地：BEDS 是四畦地的位置（键名沿用最早种的作物，存档靠它认地），种什么看存档里的 c。
+   CROPS：d = 从种下到成熟要几天（真实时间），n = 一畦几棵，s = 端一盘要几个，like = 谁最爱吃 */
+const CROPS={carrot:{name:'胡萝卜',e:'🥕',u:'根',d:3,n:15,cols:5,s:4,like:['bunny'],c:[0xff8b3d,0xf07a2c,0x6fb25a]},strawberry:{name:'草莓',e:'🍓',u:'颗',d:3.5,n:12,cols:4,s:4,like:['bunny','cat'],c:[0xe8384a,0xf25a62,0x6fb25a]},tomato:{name:'番茄',e:'🍅',u:'个',d:4,n:8,cols:4,s:3,like:['dog'],c:[0xe8432e,0xf0604a,0xd63a28]},
+  corn:{name:'玉米',e:'🌽',u:'根',d:5,n:8,cols:4,s:3,like:['dog'],c:[0xffd049,0xf5bd35,0xffdf7a]},sunflower:{name:'向日葵',e:'🌻',u:'朵',d:5,n:7,cols:4,s:2,like:[],c:[0x4a3a30,0x6b5a4c,0xd8c7a4]},pumpkin:{name:'南瓜',e:'🎃',u:'个',d:6,n:4,cols:2,s:1,like:['cat','dog'],c:[0xf08a2c,0xffa347,0xe07820]}};
+const BEDS={sunflower:{x:-1.95,z:-1.2},tomato:{x:1.95,z:-1.2},carrot:{x:-1.95,z:1.2},pumpkin:{x:1.95,z:1.2}};
 let _pTex=null,_cTex=null;
 function picnicTex(){return _pTex||(_pTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#fff8ee';g.fillRect(0,0,w,h);const c=w/8;g.fillStyle='rgba(232,98,92,.5)';for(let i=0;i<8;i+=2){g.fillRect(i*c,0,c,h);g.fillRect(0,i*c,w,c);}}));}
 function courseTex(){return _cTex||(_cTex=canvasTex(96,72,(g,w,h)=>{for(let y=0;y<6;y++)for(let x=0;x<8;x++){g.fillStyle=(x+y)%2?'#fffaf2':'#6b5a52';g.fillRect(x*12,y*12,12,12);}}));}
 function mergeGroup(g){const l=[];g.traverse(o=>{if(o.isMesh)l.push(o);});mergeStatic(l,[],g);g.traverse(o=>{if(o.isMesh&&!o.geometry.index)o.geometry=mergeVertices(o.geometry,1e-4);});}/* 焊掉重复顶点：画面不变，顶点少一大半 */
-function gardenState(){const G=FLAGS.garden||(FLAGS.garden={}),now=Date.now(),init={sunflower:.92,tomato:.8,carrot:.7,pumpkin:.55};for(const k in BEDS)if(!G[k])G[k]={t:now-BEDS[k].d*864e5*init[k],b:0,w:0};return G;}
-function growthOf(k){const q=gardenState()[k];return clamp(((Date.now()-q.t)/864e5+(q.b||0))/BEDS[k].d,0,1);}
+/* 每畦的存档：c 作物，t 种下时间，b 额外天数，w 上次浇透，wd 上次除草，q 这一茬照料了几次，rp 熟了提醒过没有 */
+function gardenState(){const G=FLAGS.garden||(FLAGS.garden={}),now=Date.now(),init={sunflower:.92,tomato:.8,carrot:.7,pumpkin:.55};for(const k in BEDS){if(!G[k])G[k]={t:now-CROPS[k].d*864e5*init[k],b:0,w:0};const q=G[k];if(!CROPS[q.c])q.c=k;if(q.wd==null)q.wd=now-864e5*.6;}return G;}
+const cropOf=k=>gardenState()[k].c;
+function growthOf(k){const q=gardenState()[k];return clamp(((Date.now()-q.t)/864e5+(q.b||0))/CROPS[q.c].d,0,1);}
+/* 土一天干透；杂草三天长满 */
+const moistOf=k=>clamp(1-(Date.now()-(gardenState()[k].w||0))/864e5,0,1);
+const weedOf=k=>clamp((Date.now()-gardenState()[k].wd)/(3*864e5),0,1);
+const CARE=3,giantOf=k=>(gardenState()[k].q||0)>=CARE&&weedOf(k)<.6;
+function cropYield(k){const n=CROPS[cropOf(k)].n;return Math.max(1,Math.round(n*(weedOf(k)>=.6?.7:1)*(giantOf(k)?1.5:1)));}
 /* 按生长程度重新拼一畦的植株：发芽 → 长叶 → 结果 → 成熟 */
-function growBed(root,k){const U=root.userData.beds[k],v=growthOf(k);if(Math.abs(v-U.g)<.025&&!(v===1&&U.g<1))return;U.g=v;for(const m of [...U.c.children]){U.c.remove(m);m.geometry.dispose();}
-  const R=seeded(U.seed),B=BEDS[k],c=U.c,leaf=std(0x5fa653,{roughness:.9}),leaf2=std(0x7dbd62,{roughness:.9}),stem=std(0x6fa050,{roughness:1}),cols=k==='carrot'?5:k==='pumpkin'?2:k==='tomato'?4:4,rows=Math.ceil(B.n/cols);
-  for(let i=0;i<B.n;i++){const cx=(i%cols+.5)/cols*2.9-1.45+(R()-.5)*.12,cz=(Math.floor(i/cols)+.5)/rows*1.4-.7+(R()-.5)*.1,z=clamp(v*(.86+R()*.28),.04,1),g=new THREE.Group();g.position.set(cx,0,cz);g.rotation.y=R()*6.28;c.add(g);
+function growBed(root,slot){const U=root.userData.beds[slot],v=growthOf(slot),k=cropOf(slot),wd=weedOf(slot),gi=v>.6&&giantOf(slot),key=[k,v>=1?'r':Math.floor(v*36),Math.floor(wd*6),gi].join();if(U.key===key)return;U.key=key;for(const m of [...U.c.children]){U.c.remove(m);m.geometry.dispose();}
+  const R=seeded(U.seed),B=CROPS[k],c=U.c,leaf=std(0x5fa653,{roughness:.9}),leaf2=std(0x7dbd62,{roughness:.9}),stem=std(0x6fa050,{roughness:1}),cLeaf=std(0x5fa653,{roughness:.9,side:THREE.DoubleSide}),cLeaf2=std(0x7dbd62,{roughness:.9,side:THREE.DoubleSide}),cols=B.cols,rows=Math.ceil(B.n/cols);
+  for(let i=0;i<B.n;i++){const cx=(i%cols+.5)/cols*2.9-1.45+(R()-.5)*.12,cz=(Math.floor(i/cols)+.5)/rows*1.4-.7+(R()-.5)*.1,z0=clamp(v*(.86+R()*.28),.04,1),z=gi&&i===Math.floor(B.n/2)?Math.max(z0,v):v>=1?Math.max(z0,.93):z0,g=new THREE.Group();g.position.set(cx,0,cz);g.rotation.y=R()*6.28;c.add(g);
     if(z<.2){const q=.5+z*3;[-1,1].forEach(d=>{const l=DM(new THREE.SphereGeometry(.05*q,6,4),leaf2,d*.045*q,.07*q,0,g);l.scale.set(1.2,.35,.7);l.rotation.z=d*.5;});DM(new THREE.CylinderGeometry(.01,.012,.08*q,4),stem,0,.03*q,0,g);continue;}
     if(k==='carrot'){g.scale.setScalar(1.45);const h=.42*z;for(let j=0;j<6;j++){const a=j/6*6.28;const l=DM(new THREE.ConeGeometry(.045*z+.015,h,4),j%2?leaf:leaf2,Math.cos(a)*.07*z,h*.5,Math.sin(a)*.07*z,g);l.rotation.set(Math.sin(a)*.4,0,-Math.cos(a)*.4);}if(z>.55){const m=DM(new THREE.CylinderGeometry(.075*z,.05*z,.12*z,9),std(0xff8b3d,{roughness:.6}),0,.02+.04*z,0,g);}}
     else if(k==='tomato'){const h=1.0*z;DM(new THREE.CylinderGeometry(.018,.018,1.05,5),std(0xb98a5c),.03,.5,0,g);DM(new THREE.CylinderGeometry(.018,.026,h,5),stem,0,h/2,0,g);for(let j=0;j<7;j++){const a=j*2.4,y=h*(.2+j*.11);const l=DM(new THREE.IcosahedronGeometry(.13*z,0),j%2?leaf:leaf2,Math.cos(a)*.13*z,y,Math.sin(a)*.13*z,g);l.scale.y=.6;}
       if(z>.5){const rip=smooth(.7,1,z),fc=std(new THREE.Color(0x9ac25a).lerp(new THREE.Color(0xe8432e),Math.round(rip*4)/4).getHex(),{roughness:.35});for(let j=0;j<5;j++){const a=j*1.9+1;DM(new THREE.SphereGeometry(.085*z,9,7),fc,Math.cos(a)*.19*z,h*(.25+j*.13),Math.sin(a)*.19*z,g);}}}
     else if(k==='pumpkin'){for(let j=0;j<6;j++){const a=j*1.05,r=.34*z;const l=DM(new THREE.CylinderGeometry(.2*z,.2*z,.015,7),j%2?leaf:leaf2,Math.cos(a)*r,.12*z+(j%2)*.05,Math.sin(a)*r,g);l.rotation.set(Math.sin(a)*.35,0,-Math.cos(a)*.35);}
       if(z>.45){const s=.3*smooth(.4,1,z)+.03,rip=smooth(.75,1,z),pm=std(new THREE.Color(0x8fae55).lerp(new THREE.Color(0xf08a2c),Math.round(rip*4)/4).getHex(),{roughness:.6});for(let j=0;j<7;j++){const a=j/7*6.28;const m=DM(new THREE.SphereGeometry(s*.62,9,7),pm,Math.cos(a)*s*.45,s*.62,Math.sin(a)*s*.45,g);m.scale.set(.85,1,.85);}DM(new THREE.CylinderGeometry(.025,.04,.13*z,5),stem,0,s*1.25,0,g);}}
+    else if(k==='strawberry'){g.scale.setScalar(1.5);for(let j=0;j<9;j++){const a=j*2.4,q=(.07+.1*(j%3)/2)*z+.02;const l=DM(new THREE.SphereGeometry(.075*z+.01,6,4),j%2?leaf:leaf2,Math.cos(a)*q,.1*z+(j%3)*.025,Math.sin(a)*q,g);l.scale.set(1.15,.3,.85);l.rotation.set(Math.sin(a)*.5,-a,-Math.cos(a)*.35);}
+      if(z>.4&&z<.72)for(let j=0;j<3;j++){const a=j*2.1+.5;DM(new THREE.SphereGeometry(.022,6,4),std(0xffffff),Math.cos(a)*.13,.17*z+.02,Math.sin(a)*.13,g).scale.y=.6;}
+      if(z>.6){const q=smooth(.55,1,z),fm=std(new THREE.Color(0xe9e2b0).lerp(new THREE.Color(0xe52f42),Math.round(smooth(.72,1,z)*4)/4).getHex(),{roughness:.35});for(let j=0;j<5;j++){const a=j*1.26+.3,x=Math.cos(a)*.17*z,y=.045,w=Math.sin(a)*.17*z;const m=DM(new THREE.SphereGeometry(.05*q+.008,9,7),fm,x,y,w,g);m.scale.set(.9,1.15,.9);DM(new THREE.ConeGeometry(.035*q,.022,5),leaf,x,y+.055*q+.006,w,g);}}}
+    else if(k==='corn'){const h=1.55*z;DM(new THREE.CylinderGeometry(.02,.034,h,6),stem,0,h/2,0,g);for(let j=0;j<7;j++){const a=j*2.6,y=h*(.12+j*.115),L=(.5-.03*j)*z;const l=new THREE.BufferGeometry(),P=[],I=[];for(let u=0;u<=4;u++){const t=u/4,w=.045*z*Math.sin(Math.PI*(.18+.82*t))+.002,yy=Math.sin(t*2.3)*.2*L-t*t*.12*L;P.push(t*L,yy,-w,t*L,yy+.012,0,t*L,yy,w);if(u<4){const o=u*3;for(const d of [0,1])I.push(o+d,o+d+1,o+d+3,o+d+1,o+d+4,o+d+3);}}l.setAttribute('position',new THREE.Float32BufferAttribute(P,3));l.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(P.length/3*2),2));l.setIndex(I);l.computeVertexNormals();const m=DM(l,j%2?cLeaf:cLeaf2,0,y,0,g);m.rotation.y=a;}
+      if(z>.5){const q=smooth(.45,1,z),cm=std(new THREE.Color(0xc9d47a).lerp(new THREE.Color(0xffcb3d),Math.round(smooth(.7,1,z)*4)/4).getHex(),{roughness:.5});for(let j=0;j<2;j++){const a=j*2.9+.6,o=new THREE.Group();o.position.set(Math.cos(a)*.07,h*(.42+j*.15),Math.sin(a)*.07);o.rotation.set(Math.sin(a)*.42,0,-Math.cos(a)*.42);g.add(o);DM(new THREE.CapsuleGeometry(.05*q,.17*q,4,9),cm,0,.12*q,0,o);DM(new THREE.CylinderGeometry(.062*q,.03*q,.15*q,8),leaf2,0,.05*q,0,o);}}
+      if(z>.6)for(let j=0;j<5;j++){const a=j*1.26;const t=DM(new THREE.ConeGeometry(.012,.24*z,4),std(0xd9b866),Math.cos(a)*.04,h+.1*z,Math.sin(a)*.04,g);t.rotation.set(Math.sin(a)*.4,0,-Math.cos(a)*.4);}}
     else{const h=1.75*z;g.rotation.y=.7+(R()-.5)*.5;DM(new THREE.CylinderGeometry(.022,.035,h,6),stem,0,h/2,0,g);for(let j=0;j<5;j++){const a=j*2.5,l=DM(new THREE.SphereGeometry(.15*z,7,5),j%2?leaf:leaf2,Math.cos(a)*.15*z,h*(.2+j*.13),Math.sin(a)*.15*z,g);l.scale.set(1.2,.25,.75);l.rotation.y=-a;}
       if(z>.55){const q=smooth(.5,1,z),H=new THREE.Group();H.position.set(0,h,.06);H.rotation.x=1.15;g.add(H);const pt=std(0xffc93c,{roughness:.7});for(let j=0;j<13;j++){const a=j/13*6.28;const l=DM(new THREE.SphereGeometry(.085*q,6,4),pt,Math.cos(a)*.2*q,0,Math.sin(a)*.2*q,H);l.scale.set(1.35,.22,.62);l.rotation.y=-a;}DM(new THREE.CylinderGeometry(.14*q,.13*q,.05*q,14),std(0x6b4226,{roughness:1}),0,.02,0,H);}else DM(new THREE.SphereGeometry(.07*z,7,5),leaf2,0,h,0,g);}}
+  if(gi)c.children[Math.floor(B.n/2)].scale.multiplyScalar(k==='sunflower'||k==='corn'?1.45:k==='tomato'?1.5:2);/* 照顾得好：中间那棵长成巨无霸 */
+  {const W=seeded(U.seed+7),n=Math.floor(wd*6)*3,wm=[std(0x8fae4a,{roughness:1}),std(0x7a9a3e,{roughness:1})];for(let i=0;i<n;i++){const x=(W()-.5)*2.9,z=(W()-.5)*1.4,h=.1+W()*.16*(.5+wd);for(let j=0;j<4;j++){const a=j*1.7+W(),m=DM(new THREE.ConeGeometry(.016,h,3),wm[j%2],x+Math.cos(a)*.03,h*.45,z+Math.sin(a)*.03,c);m.rotation.set(Math.sin(a)*.45,0,-Math.cos(a)*.45);}}}
   c.updateMatrixWorld(true);const save=c.parent;save.remove(c);const px=c.position.clone();c.position.set(0,0,0);c.updateMatrixWorld(true);mergeGroup(c);for(const m of [...c.children])if(!m.isMesh)c.remove(m);c.position.copy(px);save.add(c);wxSurf(c);if(root.userData.it)c.traverse(o=>{o.userData.decor=root.userData.it;});}
 const DECOR={items:[],tool:'move',ghost:null,ghostRot:0,ghostOk:false,sel:null,drag:null,hover:null};
 const decorHitMat=new THREE.MeshBasicMaterial({visible:false});
@@ -1471,8 +1508,8 @@ const SNOWL=(()=>{const X0=-36,Z0=-34,W=96,H=80,nx=192,nz=160,g=new THREE.Buffer
   const m=std(0xffffff,{map:OUT.ground.material.map,roughness:1});m.onBeforeCompile=OUT.ground.material.onBeforeCompile;m.customProgramCacheKey=()=>'groundVar';Object.assign(m.defines,{WX_SURF:'',WX_GROUND:'',WX_LAYER:''});
   const mesh=new THREE.Mesh(g,m);mesh.position.y=GY;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);OUT.snowL=mesh;
   return {last:-1,sig:'',amp:v=>.1+.19*v,
-    set(v){mesh.visible=v>.02;if(!mesh.visible)return;const F=DECOR.items.filter(i=>i.k==='campfire'),sg=F.map(f=>f.x.toFixed(1)+','+f.z.toFixed(1)).join(';');if(Math.abs(v-this.last)<.006&&sg===this.sig)return;this.last=v;this.sig=sg;const A=this.amp(v);
-      for(let k=0;k<n;k++){let m=M[k];for(const f of F){const d=Math.hypot(pos[k*3]-f.x,pos[k*3+2]-f.z);if(d<2.4)m*=THREE.MathUtils.smoothstep(d,1.1,2.4);}pos[k*3+1]=(v*1.6-R[k])*A-(1-m)*.65;}g.attributes.position.needsUpdate=true;},
+    set(v){mesh.visible=v>.02;if(!mesh.visible)return;const F=DECOR.items.filter(i=>i.k==='campfire'),Y=DECOR.items.filter(i=>i.k==='garden'),sg=[...F,...Y].map(f=>f.k+f.x.toFixed(1)+','+f.z.toFixed(1)+','+f.r.toFixed(1)).join(';');if(Math.abs(v-this.last)<.006&&sg===this.sig)return;this.last=v;this.sig=sg;const A=this.amp(v);
+      for(let k=0;k<n;k++){let m=M[k];for(const f of F){const d=Math.hypot(pos[k*3]-f.x,pos[k*3+2]-f.z);if(d<2.4)m*=THREE.MathUtils.smoothstep(d,1.1,2.4);}let y=(v*1.6-R[k])*A-(1-m)*.65;/* 菜园里的雪压低一点，木框和菜露得出来 */for(const f of Y){const dx=pos[k*3]-f.x,dz=pos[k*3+2]-f.z,c=Math.cos(f.r),q=Math.sin(f.r),e=Math.max(Math.abs(dx*c-dz*q)-5,Math.abs(dx*q+dz*c)-2.6);if(e<1.5)y=Math.min(y,.07+Math.max(0,e)*.3);}pos[k*3+1]=y;}g.attributes.position.needsUpdate=true;},
     /* 这一点的雪面比草地高多少 */
     at(x,z){if(!mesh.visible)return 0;const u=(x-X0)/W*nx,t=(z-Z0)/H*nz;if(u<0||t<0||u>=nx||t>=nz)return 0;const i=Math.floor(u),j=Math.floor(t),a=u-i,b=t-j,k=j*(nx+1)+i,y=q=>pos[q*3+1];return Math.max(0,(y(k)*(1-a)+y(k+1)*a)*(1-b)+(y(k+nx+1)*(1-a)+y(k+nx+2)*a)*b);}};})();
 function lakeAt(a,k){const P=OUT.pond,r=P.R(a)*k;return V3(P.c.x+Math.cos(a)*P.r[0]*r,0,P.c.z+Math.sin(a)*P.r[1]*r);}
@@ -2221,7 +2258,7 @@ const SAY={
   dog:{pet:['汪!♡','最喜欢你了!','摸摸头~','(ᵔᴥᵔ)','尾巴停不下来'],hungry:['饭饭!','好饿好饿','汪?(看饭盆)'],eat:['香香!','吃吃吃!','好吃到转圈'],full:['饱饱!','还能吃…吗'],wake:['汪?','早上好!'],held:['飞起来啦!','汪?!'],held2:['腿够不着地了','放下放下!'],drop:['再来一次!','汪呜~'],play:['球!球!','冲鸭!','汪汪汪!'],idle:['汪?','嗷呜~','(歪头)'],greet:['一起玩!','闻闻屁屁','♪'],perch:['我在沙发上!'],pose:['汪!(看镜头)','笑一个~'],annoyed:['呜…','委屈'],treat:['肉干!!','坐下了给我吧'],newbie:['汪!新朋友们好!','这里好香!'],roll:['摸摸肚子!','翻肚皮~'],scratch:['挠挠挠'],play:['来玩追追!','汪!一起跑!'],flee:['呜…好凶','我走我走'],sniffP:['闻闻屁屁','嗯，是朋友的味道'],cuddle:['一起睡~'],spin:['尾巴别跑!','转圈圈~'],hiss:['汪!'],groomO:['舔舔'],caught:['抓到啦汪!']},
   bunny:{pet:['(・x・)♡','蹭蹭','噗噗~','鼻子动动'],hungry:['胡萝卜呢?','饿…'],eat:['咔嚓咔嚓','嚼嚼嚼'],full:['满足~'],wake:['…?'],held:['耳朵别拽!','…!'],held2:['(用力蹬腿)'],drop:['跺脚!','哼唧'],play:['蹦!','(兴奋打转)'],idle:['(・x・)','…','鼻子动动'],greet:['你好~','♪'],perch:['(・x・)'],pose:['(・x・)'],annoyed:['跺脚!'],treat:['胡萝卜!'],newbie:['(探头探脑)'],roll:['(瘫成一张饼)'],binky:['嘿咻!','(开心扭跳)'],play:['蹦蹦!'],cuddle:['挤挤~'],flee:['跑!'],hiss:['跺脚!'],groomO:['(舔舔)'],caught:['(蹭蹭)']},
 };
-const ST={agility:'跑障碍 🏁',goSpot:'去前院玩',atSpot:'找好位置',nibble:'偷吃胡萝卜 🥕',goSun:'去晒太阳',bark:'冲着恐龙叫',hide:'吓得躲起来',cower:'缩成一团',dig:'刨坑中 🕳️',snowDive:'一头扎进雪里 ❄️',burrow:'在雪底下拱来拱去 ⛄',watch:'在窗台看外面',goOut:'想出门玩',goHome:'回家咯',goSwim:'去游泳!',swim:'游泳中 🏊',exitSwim:'游回岸边',idle:'发呆中…',wander:'到处溜达',sit:'端坐中',loaf:'揣手手',groom:'认真舔毛',goSleep:'困了，找窝中',sleep:'呼呼大睡 💤',stretch:'伸懒腰~',goEat:'冲向饭盆!',eat:'干饭中 🍚',chase:'追毛线球 🧶',laser:'追红点!!',follow:'跟着你走',social:'找朋友玩',greet:'和朋友贴贴 ♡',goPerch:'准备跳高高',jump:'起跳!',held:'被拎起来了',fall:'下落中',happy:'超开心 ♡',annoyed:'有点不爽',zoomies:'疯狂跑酷!',gather:'集合中',pose:'看镜头 📸',roll:'翻肚皮晒太阳',scratch:'挠痒痒',binky:'开心到原地起跳',spin:'追自己尾巴',sniff:'到处闻闻',hiss:'炸毛哈气!',retreat:'怂了，撤退…',sniffPet:'闻朋友',sniffed:'被闻闻中',licking:'帮朋友舔毛',groomed:'被舔毛中 ♡',bow:'邀请玩耍',chasePet:'追着朋友跑',flee:'被朋友追',goCuddle:'找朋友贴贴睡'};
+const ST={agility:'跑障碍 🏁',goSpot:'去前院玩',atSpot:'找好位置',nibble:'在菜园偷吃 🥕',goSun:'去晒太阳',bark:'冲着恐龙叫',hide:'吓得躲起来',cower:'缩成一团',dig:'刨坑中 🕳️',snowDive:'一头扎进雪里 ❄️',burrow:'在雪底下拱来拱去 ⛄',watch:'在窗台看外面',goOut:'想出门玩',goHome:'回家咯',goSwim:'去游泳!',swim:'游泳中 🏊',exitSwim:'游回岸边',idle:'发呆中…',wander:'到处溜达',sit:'端坐中',loaf:'揣手手',groom:'认真舔毛',goSleep:'困了，找窝中',sleep:'呼呼大睡 💤',stretch:'伸懒腰~',goEat:'冲向饭盆!',eat:'干饭中 🍚',chase:'追毛线球 🧶',laser:'追红点!!',follow:'跟着你走',social:'找朋友玩',greet:'和朋友贴贴 ♡',goPerch:'准备跳高高',jump:'起跳!',held:'被拎起来了',fall:'下落中',happy:'超开心 ♡',annoyed:'有点不爽',zoomies:'疯狂跑酷!',gather:'集合中',pose:'看镜头 📸',roll:'翻肚皮晒太阳',scratch:'挠痒痒',binky:'开心到原地起跳',spin:'追自己尾巴',sniff:'到处闻闻',hiss:'炸毛哈气!',retreat:'怂了，撤退…',sniffPet:'闻朋友',sniffed:'被闻闻中',licking:'帮朋友舔毛',groomed:'被舔毛中 ♡',bow:'邀请玩耍',chasePet:'追着朋友跑',flee:'被朋友追',goCuddle:'找朋友贴贴睡'};
 const NAME_POOL=['麻薯','布丁','可乐','雪球','芝麻','栗子','年糕','奶茶','汤圆','花卷','拿铁','饭团','糯米','可可','果冻','豆包','小米','咕噜','大福','奥利奥','肉松','芒果','板栗','阿福','皮蛋','元宵','卷卷','妞妞'];
 const MAX_PETS=26;
 /* ---------- 存档：localStorage，自动保存；离线回来按离开时长补算 ---------- */
@@ -3105,7 +3142,7 @@ class Pet{
     const T=this.outT||0,urgent=n.energy<12||n.hunger<15;
     if(urgent||(T>20&&(n.energy<25*tr.sleepy||n.hunger<30*tr.greedy))||T>(this.outMax||120)*(night&&!FIRE.on?.45:1))return this.goHome();
     if(this.fetchBall&&!this.fetchBall.dead){const b=this.fetchBall;this.fetchBall=null;return this.chase(b);}
-    const dayDry=dryDay()&&nightT<.35,tp=tr.playful||1;const W=[['agility',yardItem('course')&&dayDry&&!pets.some(q=>q!==this&&q.ag&&q.ag.i<6)?(this.isDog?1.3:this.isCat?.4:.9)*tp:0],['picnic',yardItem('picnic')&&dayDry?1.2:0],['fire',FIRE.on?5:0],['sand',yardItem('course')&&dryDay()&&!(this.voice==='bunny')?.6:0],['raid',this.voice==='bunny'&&yardItem('garden')&&growthOf('carrot')>.3?1.1:0],['snow',WX.snow>.35&&!(this.ag)?(this.isDog?5:this.voice==='bunny'?3.6:3.2)*tp:0],['wander',2.4],['sit',1],['loaf',.8],['dig',this.isDog&&WX.snow<.5?.9:0],['roll',(this.isDog?.8:.3)*(WX.snow>.3?3:1)],['swim',WX.snow>.3?0:(WX.kind==='rain'?0:this.isDog&&this.swimCD<=0?1.8*tr.playful:0)],['home',(this.outT||0)>30?.25:0]];
+    const dayDry=dryDay()&&nightT<.35,tp=tr.playful||1;const W=[['agility',yardItem('course')&&dayDry&&!pets.some(q=>q!==this&&q.ag&&q.ag.i<6)?(this.isDog?1.3:this.isCat?.4:.9)*tp:0],['picnic',yardItem('picnic')&&dayDry?1.2:0],['fire',FIRE.on?5:0],['sand',yardItem('course')&&dryDay()&&!(this.voice==='bunny')?.6:0],['raid',this.voice==='bunny'&&raidBed()?1.1:0],['weed',this.isDog&&WX.snow<.3&&yardItem('garden')&&Object.keys(BEDS).some(k=>weedOf(k)>.35)&&!pets.some(q=>q!==this&&q.weedBed)?2:0],['snow',WX.snow>.35&&!(this.ag)?(this.isDog?5:this.voice==='bunny'?3.6:3.2)*tp:0],['wander',2.4],['sit',1],['loaf',.8],['dig',this.isDog&&WX.snow<.5?.9:0],['roll',(this.isDog?.8:.3)*(WX.snow>.3?3:1)],['swim',WX.snow>.3?0:(WX.kind==='rain'?0:this.isDog&&this.swimCD<=0?1.8*tr.playful:0)],['home',(this.outT||0)>30?.25:0]];
     let r=Math.random()*W.reduce((a,w)=>a+w[1],0),c='wander';for(const [k,w] of W){r-=w;if(r<=0){c=k;break;}}
     switch(c){
       case 'sit':return this.setState('sit',rand(3,7));
@@ -3115,11 +3152,12 @@ class Pet{
       case 'picnic':if(this.goSeat('picnic'))return;break;
       case 'fire':if(this.goSeat('campfire'))return;break;
       case 'sand':{const it=yardItem('course'),a=rand(0,6.28);this.goSpot(toWorld(it,-.15+Math.cos(a)*.7,2.3+Math.sin(a)*.7),toWorld(it,-.15,2.3),this.isDog?'dig':'roll',rand(4,7),pick(['沙子!','挖城堡!','沙沙的~']));return;}
-      case 'raid':{const it=yardItem('garden'),B=BEDS.carrot;this.goSpot(toWorld(it,B.x+rand(-1,1),B.z+1.45),toWorld(it,B.x,B.z),'nibble',rand(5,8),pick(['嘘…','就吃一口','没人看见吧']));return;}
+      case 'raid':{const k=raidBed();if(!k)break;this.raidK=k;this.guard=null;const [a,b]=bedSide(k);this.goSpot(a,b,'nibble',rand(6,9),pick(['嘘…','就吃一口','没人看见吧']));return;}
+      case 'weed':{const k=Object.keys(BEDS).sort((a,b)=>weedOf(b)-weedOf(a))[0],[a,b]=bedSide(k);this.weedBed=k;this.goSpot(a,b,'dig',rand(4,6),pick(['草都长这么高了!','看我刨!','除草我在行']));return;}
       case 'snow':if(this.goSnow())return;break;
       case 'swim':return this.goSwim();
       case 'home':return this.goHome();
-      case 'dig':this.setState('dig',rand(4,7));this.sayRaw(pick(['挖挖挖!','这里有骨头!','刨刨刨']));return;
+      case 'dig':this.weedBed=null;this.setState('dig',rand(4,7));this.sayRaw(pick(['挖挖挖!','这里有骨头!','刨刨刨']));return;
     }
     this.setState('wander',20);this.setGoal(yardPoint(this.pos,9,this.rad+.2));}
   collideOut(){const p=this.pos,r=this.cr||.4;
@@ -3264,7 +3302,7 @@ class Pet{
       case 'eat':{const b=this.bowl;if(!b||b.dead||b.food<=0){this.say('full');this.decide();break;}
         this.brake(dt);this.heading=dampA(this.heading,Math.atan2(b.pos.x-this.pos.x,b.pos.z-this.pos.z),6,dt);
         const amt=Math.min(b.food,dt*5);b.eat(amt);this.needs.hunger=Math.min(100,this.needs.hunger+amt*2.6);this.needs.joy=Math.min(100,this.needs.joy+dt*1.5);
-        this.fxT-=dt;if(this.fxT<=0){this.fxT=.5;fx('crumb',V3(b.pos.x,.3,b.pos.z));if(Math.random()<.15)this.say('eat');}
+        this.fxT-=dt;if(this.fxT<=0){this.fxT=.5;fx('crumb',V3(b.pos.x,.3,b.pos.z));if(b.crop&&!b.fans.has(this)&&CROPS[b.crop].like.includes(this.species)){b.fans.add(this);fx('heart',this.headPos(.35));this.needs.joy=Math.min(100,this.needs.joy+12);this.sayRaw(pick([`最爱${CROPS[b.crop].name}!`,'自己种的就是香','还要还要!']));}else if(Math.random()<.15)this.say('eat');}
         if(this.needs.hunger>=99){this.say('full');this.setState('happy',2);}break;}
       case 'chase':{const b=this.ball;if(!b||b.dead||this.stateT>this.stateDur){this.decide();break;}
         if(!!b.out!==!!this.out){this.decide();break;}// 隔着墙的球不追
@@ -3350,8 +3388,13 @@ class Pet{
       case 'goSpot':{const S=this.spot;if(!S||!this.out||this.swimming){this.decide();break;}if(this.moveTo(this.target,sp.speed*(S.after==='agility'?1.3:1.05),.3)){this.setState('atSpot',.7);this.spot=S;}else if(this.stateT>this.stateDur)this.decide();break;}
       case 'atSpot':{const S=this.spot;this.brake(dt);if(!S){this.decide();break;}this.heading=dampA(this.heading,Math.atan2(S.f.x-this.pos.x,S.f.z-this.pos.z),7,dt);if(this.stateT>this.stateDur){if(S.after==='agility'){agStart(this,false);break;}if(S.say&&Math.random()<.5)this.sayRaw(S.say);if(S.after==='roll')this.rollSide=Math.random()<.5?-1:1;this.setState(S.after,S.dur);this.spot=S;}break;}
       case 'agility':{if(!this.ag){this.decide();break;}this.agRun(dt);if(this.state==='agility'&&this.ag&&(this.stateT>14||this.ag.t>40)){this.ag=null;this.decide();}break;}
-      case 'nibble':{this.brake(dt);this.fxT-=dt;if(this.fxT<=0){this.fxT=.5;fx('crumb',this.headPos(-.1));this.needs.hunger=Math.min(100,this.needs.hunger+1.5);}if(this.stateT>this.stateDur){if(SYNC.role!=='follower'){const q=gardenState().carrot;q.b=(q.b||0)-.12;}if(!FLAGS['raid'+todayKey()]){FLAGS['raid'+todayKey()]=1;diary(`${this.name} 溜进菜园偷吃了胡萝卜。`,'life');}this.sayRaw(pick(['真甜~','我什么都没干']));this.setState('happy',1.5);}break;}
-      case 'dig':{this.brake(dt);this.fxT-=dt;const fx0=V3(this.pos.x+Math.sin(this.heading)*this.offs[0],this.pos.y+.05,this.pos.z+Math.cos(this.heading)*this.offs[0]);
+      case 'nibble':{this.brake(dt);
+        /* 院子里有闲着的狗就会跑来看家，兔子一见它靠近就溜 */
+        if(!this.guard&&this.stateT>.8){const d=pets.find(o=>o.isDog&&o.out&&!o.hidden&&!o.swimming&&['idle','wander','sit','loaf','sniff'].includes(o.state)&&d2(o.pos,this.pos)<13);if(d){this.guard=d;const v=V3(d.pos.x-this.pos.x,0,d.pos.z-this.pos.z).normalize(),q=yardPoint(V3(this.pos.x+v.x*2.2,GY,this.pos.z+v.z*2.2),1.6,d.rad+.1);d.barkDino={root:{position:this.pos}};d.goSpot(q||d.pos.clone(),this.pos.clone(),'bark',2.4,pick(['汪!谁在偷吃!','站住!','菜园归我管!']));}}
+        if(this.guard&&this.guard.state!=='goSpot'&&this.guard.state!=='bark'&&this.guard.state!=='atSpot')this.guard=null;
+        if(this.guard&&d2(this.guard.pos,this.pos)<3.4){const D=this.guard,q=yardPoint(this.pos,8,this.rad+.2);this.guard=null;fx('bang',this.headPos(.35));this.sayRaw(pick(['被发现了!','快跑!','我只是路过…']),1);if(!FLAGS['guard'+todayKey()]){FLAGS['guard'+todayKey()]=1;diary(`${this.name} 正偷吃${CROPS[cropOf(this.raidK||'carrot')].name}，被 ${D.name} 当场抓住，一溜烟跑了。`,'life');}if(q){this.setState('wander',9);this.setGoal(q);}else this.decide();break;}
+        this.fxT-=dt;if(this.fxT<=0){this.fxT=.5;fx('crumb',this.headPos(-.1));this.needs.hunger=Math.min(100,this.needs.hunger+1.5);}if(this.stateT>this.stateDur){if(SYNC.role!=='follower'){const q=gardenState()[this.raidK||'carrot'];q.b=(q.b||0)-.12;}if(!FLAGS['raid'+todayKey()]){FLAGS['raid'+todayKey()]=1;diary(`${this.name} 溜进菜园偷吃了${CROPS[cropOf(this.raidK||'carrot')].name}。`,'life');}this.sayRaw(pick(['真甜~','我什么都没干']));this.setState('happy',1.5);}break;}
+      case 'dig':{this.brake(dt);if(this.weedBed&&this.stateT>2.6){const k=this.weedBed;this.weedBed=null;bedWeed(k,this);}this.fxT-=dt;const fx0=V3(this.pos.x+Math.sin(this.heading)*this.offs[0],this.pos.y+.05,this.pos.z+Math.cos(this.heading)*this.offs[0]);
         if(this.fxT<=0){this.fxT=.28;fx('dust',fx0);}
         if(this.stateT>this.stateDur){digHole(fx0.x,fx0.z,this.size);if(!FLAGS['dig_'+this.name]){FLAGS['dig_'+this.name]=1;diary(`${this.name} 在院子里刨了个坑，不知道在找什么宝贝。`,'play');}this.setState('happy',1.5);}break;}
       case 'watch':{this.brake(dt);this.heading=dampA(this.heading,Math.PI+Math.sin(t*.4+this.id)*.25,3,dt);this.watchT-=dt;
@@ -3594,11 +3637,11 @@ function findBowl(pet){const ok=bowls.filter(b=>!b.dead&&b.food>3&&(b.eaters.siz
 const kibbleGeo=new THREE.SphereGeometry(.055,8,6),kibbleMats=[std(0xb5703d),std(0xd18a4d),std(0x8f5530)];
 const bowlPts=[[0,0],[.3,0],[.36,.03],[.44,.19],[.45,.22],[.41,.22],[.33,.1],[0,.1]].map(([x,y])=>new THREE.Vector2(x,y));
 class Bowl{
-  constructor(p){
-    this.pos=V3(p.x,0,p.z);this.food=100;this.eaters=new Set();this.dead=false;this.emptyT=0;this.vy=0;
+  constructor(p,crop){
+    this.crop=crop||null;this.fans=new Set();const km=crop?CROPS[crop].c.map(c=>std(c,{roughness:.5})):kibbleMats;this.pos=V3(p.x,0,p.z);this.food=100;this.eaters=new Set();this.dead=false;this.emptyT=0;this.vy=0;
     this.g=new THREE.Group();this.g.position.set(p.x,1.4,p.z);scene.add(this.g);
     M(new THREE.LatheGeometry(bowlPts,32),std(pick([0xff9fb2,0x8fd3c1,0xffd27a,0xa9c3f0]),{roughness:.5,side:THREE.DoubleSide}),0,0,0,this.g);
-    this.kib=[];for(let i=0;i<22;i++){const a=rand(0,Math.PI*2),r=Math.sqrt(Math.random())*.3;const kb=M(kibbleGeo,pick(kibbleMats),Math.sin(a)*r,.13+rand(0,.08)*(1-r/.3),Math.cos(a)*r,this.g);kb.castShadow=false;this.kib.push(kb);}
+    this.kib=[];for(let i=0;i<22;i++){const a=rand(0,Math.PI*2),r=Math.sqrt(Math.random())*.3;const kb=M(kibbleGeo,pick(km),Math.sin(a)*r,.13+rand(0,.08)*(1-r/.3),Math.cos(a)*r,this.g);kb.castShadow=false;if(crop)kb.scale.setScalar(1.35);this.kib.push(kb);}
   }
   eat(a){this.food=Math.max(0,this.food-a);const n=Math.ceil(this.food/100*this.kib.length);this.kib.forEach((k,i)=>k.visible=i<n);}
   update(dt){
@@ -3607,12 +3650,12 @@ class Bowl{
   }
   remove(){if(this.dead)return;this.dead=true;scene.remove(this.g);}
 }
-function placeBowl(p){
+function placeBowl(p,crop){
   if(bowls.length>=4){const old=bowls.shift();old.remove();}
-  const q=freeNear(p,.5);const b=new Bowl(q);bowls.push(b);Sound.pop();
+  const q=freeNear(p,.5);const b=new Bowl(q,crop);bowls.push(b);Sound.pop();
   for(const pt of pets){
     if(pt.hidden||pt===detailPet||['held','jump','fall','eat','goEat','gather','pose'].includes(pt.state))continue;
-    if(pt.needs.hunger>(pt.trait.greedy>1.2?92:78))continue;
+    if(pt.needs.hunger>(crop&&CROPS[crop].like.includes(pt.species)?96:pt.trait.greedy>1.2?92:78))continue;
     if(pt.state==='sleep'&&pt.needs.hunger>35)continue;
     setTimeout(()=>{if(['held','jump','fall','eat','goEat'].includes(pt.state))return;if(pt.out){if(pt.needs.hunger<35)pt.goHome();return;}const bw=findBowl(pt);if(!bw)return;fx('bang',pt.headPos(.35));
       if(pt.surface)pt.jumpDown(()=>{const b2=findBowl(pt);b2?pt.goEat(b2):pt.decide();});else pt.goEat(bw);},rand(150,900));
@@ -3726,7 +3769,7 @@ const ICONS={
 function setIcon(el,name){if(!el||el.dataset.i===name&&el.firstChild)return;el.dataset.i=name;el.innerHTML=`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||''}</svg>`;}
 document.querySelectorAll('[data-i]').forEach(el=>setIcon(el,el.dataset.i));
 const patEl=$('patCount'),petListEl=$('petList'),petCountEl=$('petCount'),hintEl=$('hint');
-const HINTS={hand:'✋ 单击撸毛 · 双击看档案 · 按住拖动拎起来（鸭子也能拎） · 拖空白处转视角',feed:'🍖 点地板放饭盆 · 点毛孩子 / 鸭子喂零食 · 点湖面撒面包屑',ball:'🧶 点地板扔毛线球，看谁先追到',laser:'🔴 移动鼠标，红点在哪猫猫就扑哪',decor:'🏡 选个摆件点草地放下 · 选「挪动」拖已有摆件 · Q / E 旋转 · Del 删除 · Esc 取消'};
+const HINTS={hand:'✋ 单击撸毛 · 双击看档案 · 按住拖动拎起来（鸭子也能拎） · 点菜地打理菜园 · 拖空白处转视角',feed:'🍖 点地板放饭盆 · 点毛孩子 / 鸭子喂零食 · 点湖面撒面包屑',ball:'🧶 点地板扔毛线球，看谁先追到',laser:'🔴 移动鼠标，红点在哪猫猫就扑哪',decor:'🏡 选个摆件点草地放下 · 选「挪动」拖已有摆件 · Q / E 旋转 · Del 删除 · Esc 取消'};
 function toast(msg){const el=document.createElement('div');el.className='toast';el.textContent=msg;$('toast').appendChild(el);setTimeout(()=>el.remove(),3400);}
 function addCard(p){
   const el=document.createElement('div');el.className='pet-card';
@@ -3753,7 +3796,7 @@ function buildDecorBar(){const bar=$('decorBar');if(bar.childElementCount)return
   const rs=document.createElement('button');rs.type='button';rs.className='dreset';rs.title='恢复默认布景';rs.innerHTML='<span class="ic" data-i="back"></span><span>默认</span>';setIcon(rs.querySelector('.ic'),'back');
   rs.onclick=()=>{if(!confirm('恢复默认布景？现在摆的东西会被清掉'))return;decorLoad(DECOR_DEFAULT);decorSelect(null);decorChanged();toast('🏡 院子恢复成默认布景');};bar.appendChild(rs);
   decorSetTool('move');}
-function setMode(m){if(m==='decor')buildDecorBar();mode=m;document.body.classList.toggle('decorOn',m==='decor');if(m!=='decor'){decorSetTool('move');decorSelect(null);}document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));hintEl.textContent=HINTS[m];setCursor();
+function setMode(m){if(m!=='hand'&&m!=='feed')farmOpen(null);if(m==='decor')buildDecorBar();mode=m;document.body.classList.toggle('decorOn',m==='decor');if(m!=='decor'){decorSetTool('move');decorSelect(null);}document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));hintEl.textContent=HINTS[m];setCursor();
   if(m!=='laser')laser.visible=false;if(m==='laser')setTimeout(recruitLaser,300);}
 /* ---------- 时间：一天里的时刻 tod（小时）。壁纸跟真实时钟走；网页版按「入夜」会快进经过黄昏/清晨 ---------- */
 const realTod=()=>{const d=new Date();return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;};
@@ -3912,7 +3955,7 @@ let lastPhoto=null;
 /* ---------- 图鉴：拍照时画面里有谁，就收录谁 ---------- */
 const DEX_LIST=[
   ['duck','小鸭子','🦆','常见','湖里游来游去的那几只'],['butterfly','蝴蝶','🦋','常见','晴天白天，在花丛和湖边飞'],['frog','青蛙','🐸','常见','蹲在荷叶上，晚上爱呱呱叫'],
-  ['dragonfly','蜻蜓','🪽','常见','白天在湖面上掠过，会停在芦苇尖上'],['brachio','腕龙','🦕','常见','屋后林子里那个长脖子'],['stego','剑龙','🦕','常见','背上一排骨板，常在屋后吃草'],
+  ['sparrow','麻雀','🐤','常见','菜园里的向日葵或玉米熟了会来，撒葵花籽一定来'],['dragonfly','蜻蜓','🪽','常见','白天在湖面上掠过，会停在芦苇尖上'],['brachio','腕龙','🦕','常见','屋后林子里那个长脖子'],['stego','剑龙','🦕','常见','背上一排骨板，常在屋后吃草'],
   ['squirrel','松鼠','🐿️','少见','白天在屋后的树上爬上爬下'],['fish','锦鲤','🐟','少见','偶尔跃出湖面，得眼疾手快'],['bird','飞鸟','🐦','少见','晴天偶尔有一群从天上飞过'],
   ['deer','小鹿','🦌','稀有','清晨或傍晚，偶尔来湖边喝水'],['fox','狐狸','🦊','稀有','黄昏和夜里偶尔溜进院子'],['hedgehog','刺猬','🦔','稀有','夜里在屋前的灌木边慢慢走'],
   ['rainbow','彩虹','🌈','稀有','雨停之后的白天'],['rainbow2','双彩虹','🌈','罕见','雨停后偶尔会出现两道'],['meteor','流星','🌠','罕见','晴朗的深夜，流星雨的日子更多']];
@@ -3924,6 +3967,7 @@ function dexSeen(){const seen=[],vis=(o,d)=>{const w=o.getWorldPosition?o.getWor
   for(const d of OUT.dinos){const c=d.root.position.clone();c.y+=7;if(onScreen(c,160))seen.push(d.name==='brachiosaurus'?'brachio':'stego');}
   if(WILD.sqs.some(q=>q.g.visible&&vis(q.g,75)))seen.push('squirrel');
   if(LIFE.jump&&vis(LIFE.fish,80))seen.push('fish');
+  if(FARM.birds.some(b=>b.g.visible&&vis(b.g,55)))seen.push('sparrow');
   if(LIFE.birds.visible&&vis(LIFE.birds,220))seen.push('bird');
   const v=WILD.visitor;if(v&&vis(v.m.g,v.kind==='hedgehog'?45:85))seen.push(v.kind);
   if(WILD.sky.rain>.35){seen.push('rainbow');if(WILD.sky.dbl)seen.push('rainbow2');}
@@ -4042,7 +4086,7 @@ function updSettingsUI(){updRayUI();$('qDesc').textContent=Q_DESC[QUALITY.level]
   document.querySelectorAll('#settings [data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===QUALITY.level));
   document.querySelectorAll('#settings [data-r]').forEach(b=>b.classList.toggle('on',b.dataset.r===QUALITY.res));
   $('resNow').textContent=renderer.domElement.width+'×'+renderer.domElement.height;}
-$('setBtn').onclick=e=>{e.stopPropagation();const s=$('settings').classList.toggle('show');$('setBtn').classList.toggle('on',s);if(s)updSettingsUI();};
+$('setBtn').onclick=e=>{e.stopPropagation();farmOpen(null);const s=$('settings').classList.toggle('show');$('setBtn').classList.toggle('on',s);if(s)updSettingsUI();};
 document.querySelectorAll('#settings [data-q]').forEach(b=>b.onclick=()=>{Sound.ensure();applyQuality(b.dataset.q,true);updSettingsUI();toast(`画质已切到「${Q_PRESETS[b.dataset.q].name}」`);});
 document.querySelectorAll('#settings [data-r]').forEach(b=>b.onclick=()=>{Sound.ensure();applyRes(b.dataset.r,true);updSettingsUI();toast(`分辨率已切到 ${RES_PRESETS[b.dataset.r].name}`);});
 addEventListener('pointerdown',e=>{if($('settings').classList.contains('show')&&!$('settings').contains(e.target)&&e.target!==$('setBtn')&&!$('setBtn').contains(e.target)){$('settings').classList.remove('show');$('setBtn').classList.remove('on');}},true);
@@ -4074,7 +4118,7 @@ addEventListener('keydown',e=>{
   else if(mode==='decor'&&(k==='q'||k==='e')){decorRotate(k==='q'?1:-1);}
   else if(mode==='decor'&&(k==='delete'||k==='backspace')&&DECOR.sel){const it=DECOR.sel;decorRemove(it);Sound.pop();decorChanged();}
   else if(k==='escape'&&mode==='decor'&&(DECOR.tool!=='move'||DECOR.sel)){decorSetTool('move');decorSelect(null);}
-  else if(k==='escape'){if(BOOK.open){toggleBook(false);return;}if(detailPet){closeDetail();return;}selectPet(null);$('photo').classList.remove('show');}
+  else if(k==='escape'){if(FARM.open){farmOpen(null);return;}if(BOOK.open){toggleBook(false);return;}if(detailPet){closeDetail();return;}selectPet(null);$('photo').classList.remove('show');}
 });
 
 /* =====================================================================
@@ -4127,7 +4171,7 @@ addEventListener('pointerup',e=>{
       lastTap={pet:d.pet,t:now};if(mode==='feed')d.pet.treat();else d.pet.petted();selectPet(d.pet,false);}return;}
   if(!d.drag&&e.target===renderer.domElement){
     setRay(e.clientX,e.clientY);const fp=floorPoint();
-    const bed=(mode==='hand'||mode==='feed')?bedAt(groundPoint()):null;if(bed){bedClick(bed);return;}
+    const bed=(mode==='hand'||mode==='feed')?bedAt(groundPoint()):null;if(bed){bedClick(bed);return;}farmOpen(null);
     if(mode==='feed'&&fp&&inRoom(fp))placeBowl(fp);
     else if(mode==='feed'){const wp=waterPoint();if(wp&&lakeK(wp.x,wp.z)<.95)throwBread(wp);}
     else if(mode==='ball'&&fp&&(inRoom(fp)||(!inHouse(fp.x,fp.z)&&fp.x>YARD.x0&&fp.x<YARD.x1&&fp.z>YARD.z0&&fp.z<YARD.z1)))throwBall(fp);
@@ -4469,8 +4513,12 @@ const SNOWFX=(()=>{const NB=150,NF=520,d=new THREE.Object3D(),bg=new THREE.Spher
       if(WX.snow>.35&&(nudge-=dt)<=0){nudge=rand(6,12);const out=pets.filter(p=>p.out&&!p.hidden).length;if(out<(nightT>.5?3:6)){const c=pets.filter(p=>!p.out&&!p.hidden&&p!==selected&&p.needs.energy>30&&p.needs.hunger>25&&['idle','wander','sit','loaf','sniff','watch'].includes(p.state));if(c.length){const p=pick(c);p.sayRaw(pick(['下雪了! 出去玩!','我要去踩雪!','雪!雪!雪!']));if(p.surface)p.jumpDown(()=>p.goOut());else p.goOut();}}}
     }};})();
 function updYard(dt,T){SNOWFX.tick(dt);
-  yardT-=dt;if(yardT<=0){yardT=2;const G=yardItem('garden');if(G){const st=gardenState();if(WX.kind==='rain'&&WX.p>.2&&SYNC.role!=='follower')for(const k in BEDS)st[k].b=(st[k].b||0)+2/86400*.6;
-      for(const k in BEDS){growBed(G.g,k);const wet=Math.max(WX.kind==='rain'?WX.p:0,1-(Date.now()-(st[k].w||0))/72e5);G.g.userData.beds[k].soil.material.color.set(0x7a5640).lerp(_soilWet,clamp(wet,0,1)*.75);}}}
+  yardT-=dt;if(yardT<=0){yardT=2;const G=yardItem('garden');if(G){const st=gardenState(),lead=SYNC.role!=='follower',rain=WX.kind==='rain'&&WX.p>.2,now=Date.now();
+      for(const k in BEDS){const q=st[k];if(lead&&rain){q.b=(q.b||0)+2/86400*.6;if(moistOf(k)<.6)q.q=(q.q||0)+1;q.w=now;}/* 下雨就算浇过 */else if(lead&&WX.snow>.3)q.b=(q.b||0)-2/86400*.7;/* 雪盖着长得慢 */
+        growBed(G.g,k);G.g.userData.beds[k].soil.material.color.set(0x7a5640).lerp(_soilWet,moistOf(k)*.75);
+        if(growthOf(k)>=1){if(!q.rp){q.rp=1;const C=CROPS[q.c];toast(`${C.e} 菜园里的${C.name}熟了，点一下就能收`);}const c=toWorld(G,BEDS[k].x+rand(-1.2,1.2),BEDS[k].z+rand(-.5,.5));if(Math.random()<.3)spawn(TEX.star,V3(c.x,GY+rand(.5,1),c.z),{vel:V3(0,.35,0),life:1.2,size:.2,grow:-.4,spin:2});}}
+      crateFill(G);farmUI();}}
+  farmTick(dt,T);
   const f=yardItem('campfire');FIRE.on=!!f&&nightT>.35&&dryDay();FIRE.k=damp(FIRE.k,FIRE.on?1:0,.8,dt);
   for(const it of DECOR.items){const u=it.g.userData;
     if(u.fire){const F=u.fire,k=FIRE.k;F.fl.visible=F.ep.visible=k>.02;F.fm.uniforms.uT.value=T;F.fm.uniforms.uK.value=k;F.coal.material.emissiveIntensity=k*(1.6+Math.sin(T*5)*.4);
@@ -4479,17 +4527,86 @@ function updYard(dt,T){SNOWFX.tick(dt);
   if(f)FIRE.light.position.set(f.x,GY+1.05,f.z);
   FIRE.light.intensity=FIRE.k*(13+Math.sin(T*11)*1.6+Math.sin(T*17.3)*1.2+Math.sin(T*5.1)*1.4);}
 const _soilWet=new THREE.Color(0x4a3222);
-/* 点菜地：熟了就收，没熟就浇水 */
+/* 点菜地：熟了直接收，没熟打开菜园面板 */
 function bedAt(p){const G=yardItem('garden');if(!G||!p)return null;const c=Math.cos(G.r),q=Math.sin(G.r),dx=p.x-G.x,dz=p.z-G.z,x=dx*c-dz*q,z=dx*q+dz*c;for(const k in BEDS)if(Math.abs(x-BEDS[k].x)<1.65&&Math.abs(z-BEDS[k].z)<.95)return k;return null;}
-function bedClick(k){const G=yardItem('garden'),st=gardenState()[k],B=BEDS[k],v=growthOf(k),c=toWorld(G,B.x,B.z);Sound.ensure();
-  if(v>=1){const H=FLAGS.harvest||(FLAGS.harvest={});H[k]=(H[k]||0)+B.n;st.t=Date.now();st.b=0;st.w=0;G.g.userData.beds[k].g=-1;growBed(G.g,k);for(let i=0;i<4;i++)fx('star',V3(c.x+rand(-1.2,1.2),GY+.6,c.z+rand(-.5,.5)));Sound.chime();
-    let who='';if(k==='carrot'){const bs=pets.filter(p=>p.species==='bunny');bs.forEach(p=>{p.needs.hunger=Math.min(100,p.needs.hunger+30);p.needs.joy=Math.min(100,p.needs.joy+15);fx('heart',p.headPos(.3));if(!p.busy()&&p.state!=='sleep')p.setState('happy',2);});who=bs.length?'，兔子们乐疯了':'';}
-    else pets.forEach(p=>{p.needs.joy=Math.min(100,p.needs.joy+8);if(k!=='sunflower')p.needs.hunger=Math.min(100,p.needs.hunger+10);});
-    toast(`${B.e} 收了 ${B.n} ${k==='carrot'?'根':k==='sunflower'?'朵':'个'}${B.name}${who}！`);diary(`菜园里收了 ${B.n} ${k==='carrot'?'根':k==='sunflower'?'朵':'个'}${B.name}${who}。`,'life');decorChanged();return;}
-  const left=(1-v)*B.d,when=left>=1?`${left.toFixed(1)} 天`:`${Math.max(1,Math.round(left*24))} 小时`,since=(Date.now()-(st.w||0))/36e5;
-  if(since<2){toast(`${B.e} ${B.name}长到 ${Math.round(v*100)}%，土还是湿的，大约 ${when}后能收`);return;}
-  st.w=Date.now();st.b=(st.b||0)+.2;yardT=0;for(let i=0;i<26;i++)spawn(TEX.drop,V3(c.x+rand(-1.4,1.4),GY+1.1+rand(0,.5),c.z+rand(-.6,.6)),{vel:V3(0,-.4,0),gravity:6,life:.55,size:.07,grow:0});if(Sound.on)Sound.tone(900,420,.18,'sine',.05);
-  toast(`💧 给${B.name}浇了水，长到 ${Math.round(growthOf(k)*100)}%，大约 ${when}后能收`);decorChanged();}
+/* 宠物站在菜地哪一边：前排站前面，后排站后面 */
+function bedSide(k){const G=yardItem('garden'),B=BEDS[k],x=B.x+rand(-1,1);return [toWorld(G,x,B.z+(B.z>0?1.45:-1.45)),toWorld(G,x,B.z)];}
+function raidBed(){if(!yardItem('garden')||WX.snow>.3)return null;const L=Object.keys(BEDS).filter(k=>['carrot','strawberry'].includes(cropOf(k))&&growthOf(k)>.3);return L.length?pick(L):null;}
+const FARM={open:null,ui:'',can:null,fly:[],arm:null,birds:[],bSt:null,bT:rand(25,60)};
+const leftText=k=>{const h=(1-growthOf(k))*CROPS[cropOf(k)].d*24;return h>=24?`${(h/24).toFixed(1)} 天`:`${Math.max(1,Math.round(h))} 小时`;};
+/* 一个收下来的菜，筐里和飞过去时用 */
+function produce(c,g){const C=CROPS[c].c.map(x=>std(x,{roughness:.45})),gr=std(0x6fb25a,{roughness:.9});
+  if(c==='carrot'){DM(new THREE.ConeGeometry(.055,.26,9),C[0],0,0,0,g).rotation.x=Math.PI;for(let i=0;i<3;i++)DM(new THREE.ConeGeometry(.015,.14,4),gr,(i-1)*.02,.18,0,g).rotation.z=(1-i)*.35;}
+  else if(c==='strawberry'){DM(new THREE.SphereGeometry(.07,10,8),C[0],0,0,0,g).scale.set(.9,1.15,.9);DM(new THREE.ConeGeometry(.05,.03,6),gr,0,.08,0,g);}
+  else if(c==='tomato'){DM(new THREE.SphereGeometry(.1,12,9),C[0],0,0,0,g).scale.y=.88;DM(new THREE.ConeGeometry(.045,.03,5),gr,0,.09,0,g);}
+  else if(c==='corn'){DM(new THREE.CapsuleGeometry(.055,.2,4,10),C[0],0,.02,0,g);DM(new THREE.CylinderGeometry(.068,.035,.16,8),gr,0,-.08,0,g);}
+  else if(c==='sunflower'){DM(new THREE.CylinderGeometry(.09,.08,.04,14),C[0],0,0,0,g);for(let i=0;i<11;i++){const a=i/11*6.28,l=DM(new THREE.SphereGeometry(.05,6,4),std(0xffc93c),Math.cos(a)*.13,0,Math.sin(a)*.13,g);l.scale.set(1.3,.22,.6);l.rotation.y=-a;}}
+  else{for(let j=0;j<7;j++){const a=j/7*6.28;DM(new THREE.SphereGeometry(.12,9,7),C[0],Math.cos(a)*.08,0,Math.sin(a)*.08,g).scale.set(.85,1,.85);}DM(new THREE.CylinderGeometry(.015,.025,.08,5),gr,0,.13,0,g);}
+  return g;}
+const basket=()=>FLAGS.basket||(FLAGS.basket={});
+function crateFill(G){const u=G.g.userData,B=basket(),L=[];for(const c in CROPS){const n=B[c]||0;for(let i=0;i<Math.min(5,Math.ceil(n/CROPS[c].s/2));i++)L.push(c);}
+  const key=L.join();if(FARM.fly.length||u.crateKey===key)return;u.crateKey=key;const bk=u.crate;for(const m of [...bk.children]){bk.remove(m);m.geometry.dispose();}if(!L.length)return;
+  const R=seeded(5),t=new THREE.Group();L.sort((a,b)=>(b==='pumpkin')-(a==='pumpkin'));L.slice(0,22).forEach((c,i)=>{const g=new THREE.Group(),l=Math.floor(i/8);g.position.set(-.36+(i%4)*.24+(R()-.5)*.06,.13+l*.13,-.17+(Math.floor(i/4)%2)*.34+(R()-.5)*.06);g.rotation.set(R()*1.4-.7,R()*6.28,R()*1.4-.7);if(c==='carrot'||c==='corn')g.rotation.z=1.3+R()*.4;produce(c,g);t.add(g);});
+  t.updateMatrixWorld(true);mergeGroup(t);for(const m of [...t.children])if(m.isMesh)bk.add(m);wxSurf(bk);bk.traverse(o=>{o.userData.decor=G;});}
+function bedWater(k){const st=gardenState()[k],C=CROPS[st.c];Sound.ensure();if(growthOf(k)>=1||FARM.can)return;
+  if(moistOf(k)>.75){toast(`${C.e} 土还是湿的，过几个小时再浇`);return;}
+  st.w=Date.now();st.b=(st.b||0)+.2;st.q=(st.q||0)+1;FARM.can={k,t:0};if(Sound.on)Sound.tone(900,420,.18,'sine',.05);
+  toast(st.q===CARE?`💧 照料得真好！这一畦会长出一${C.u}巨无霸${C.name}`:`💧 给${C.name}浇了水，大约 ${leftText(k)}后能收`);yardT=0;FARM.ui='';decorChanged();}
+function bedWeed(k,pet){const G=yardItem('garden');if(!G)return;if(pet&&SYNC.role==='follower')return;const st=gardenState()[k],c=toWorld(G,BEDS[k].x,BEDS[k].z);st.wd=Date.now();
+  for(let i=0;i<10;i++)spawn(TEX.crumb,V3(c.x+rand(-1.3,1.3),GY+.3,c.z+rand(-.6,.6)),{vel:V3(rand(-.8,.8),rand(1.4,2.4),rand(-.8,.8)),gravity:7,life:.7,size:.09,grow:0});Sound.pat();
+  if(pet){pet.sayRaw(pick(['草都刨掉啦!','干净!','快夸我!']),1);pet.needs.joy=Math.min(100,pet.needs.joy+6);if(!FLAGS['weed'+todayKey()]){FLAGS['weed'+todayKey()]=1;diary(`${pet.name} 帮忙把${CROPS[st.c].name}地里的杂草刨干净了。`,'life');}}
+  yardT=0;FARM.ui='';decorChanged();}
+function bedHarvest(k){const G=yardItem('garden'),st=gardenState()[k],cr=st.c,C=CROPS[cr],n=cropYield(k),big=giantOf(k),H=FLAGS.harvest||(FLAGS.harvest={}),B=basket(),bd=BEDS[k],c=toWorld(G,bd.x,bd.z);if(growthOf(k)<1)return;Sound.ensure();
+  H[cr]=(H[cr]||0)+n;B[cr]=(B[cr]||0)+n;const now=Date.now();Object.assign(st,{t:now,b:0,w:now-864e5*.4,wd:now,q:0,rp:0});growBed(G.g,k);
+  const to=toWorld(G,-4.25,1.6);for(let i=0;i<Math.min(n,10);i++){const g=produce(cr,new THREE.Group()),a=toWorld(G,bd.x+rand(-1.3,1.3),bd.z+rand(-.6,.6));if(big&&!i)g.scale.setScalar(2.6);g.visible=false;scene.add(g);FARM.fly.push({g,a,b:to,t:-i*.08,h:rand(1.1,1.8)});}
+  for(let i=0;i<4;i++)fx('star',V3(c.x+rand(-1.2,1.2),GY+.6,c.z+rand(-.5,.5)));Sound.chime();pets.forEach(p=>{p.needs.joy=Math.min(100,p.needs.joy+6);});
+  const m=`${n} ${C.u}${C.name}${big?`，里面有一${C.u}巨无霸`:''}`;toast(`${C.e} 收了 ${m}，放进菜筐了！`);diary(`菜园里收了 ${m}。`,'life');if(big)autoPhoto(`巨无霸${C.name}`);
+  yardT=.1;FARM.ui='';decorChanged();}
+function bedPlant(k,c){const G=yardItem('garden'),st=gardenState()[k];if(!CROPS[c]||!G)return;const now=Date.now();Object.assign(st,{c,t:now,b:0,q:0,rp:0,wd:now});growBed(G.g,k);const w=toWorld(G,BEDS[k].x,BEDS[k].z);for(let i=0;i<3;i++)fx('dust',V3(w.x+rand(-1.2,1.2),GY+.2,w.z+rand(-.4,.4)));Sound.pop();
+  toast(`🌱 种下了${CROPS[c].name}，大约 ${leftText(k)}后能收`);FARM.ui='';yardT=0;decorChanged();}
+/* 端一盘进屋；葵花籽撒在菜园边上，麻雀会来吃 */
+function basketServe(c){const B=basket(),C=CROPS[c],have=B[c]||0;if(!have)return;Sound.ensure();const n=Math.min(have,C.s);B[c]=have-n;
+  if(c==='sunflower'){FARM.bT=0;FARM.seed=true;toast('🌻 撒了一把葵花籽，等等看谁会来');}
+  else{placeBowl(V3(rand(-2,4),0,rand(2,5.5)),c);const who=C.like.map(x=>({bunny:'兔兔',cat:'猫猫',dog:'狗狗'})[x]).join('和');toast(`${C.e} 端了一盘${C.name}进屋，${who}最爱吃这个`);}
+  yardT=0;FARM.ui='';decorChanged();}
+function bedClick(k){if(growthOf(k)>=1)bedHarvest(k);else if(WP)bedWater(k);if(!WP)farmOpen(k);}
+function farmOpen(k){if(FARM.open===k&&k)return;FARM.open=k;FARM.arm=null;FARM.ui='';$('farm').classList.toggle('show',!!k);if(k){$('settings').classList.remove('show');$('setBtn').classList.remove('on');}farmUI();}
+function farmUI(){const k=FARM.open;if(!k)return;if(!yardItem('garden')){farmOpen(null);return;}
+  const cr=cropOf(k),C=CROPS[cr],v=growthOf(k),m=moistOf(k),w=weedOf(k),q=Math.min(CARE,gardenState()[k].q||0),B=basket(),pc=Math.round(v*100);
+  const key=[k,cr,pc,Math.round(m*20),Math.round(w*20),q,leftText(k),JSON.stringify(B),FARM.arm].join('|');if(key===FARM.ui)return;FARM.ui=key;
+  const stage=v>=1?'熟了':v<.2?'刚发芽':v<.55?'长叶子':v<.8?'开始结果':'快熟了',bar=(n,x,c)=>`<div class="fr"><span>${n}</span><i><b style="width:${Math.round(x*100)}%;background:${c}"></b></i></div>`;
+  const note=w>=.6?'杂草太多会减产，也长不出巨无霸':q>=CARE?`这一畦会长出一${C.u}巨无霸`:`再照料 ${CARE-q} 次能长出巨无霸`;
+  $('farm').innerHTML=`<h4><span class="em">${C.e}</span>${C.name}<small>${stage}${v>=1?'':` · 还要 ${leftText(k)}`}</small><button data-f="close" type="button" aria-label="关闭">×</button></h4>${bar('长势',v,'linear-gradient(90deg,#a8d672,#6fb25a)')}${bar('水分',m,'linear-gradient(90deg,#9fdcd0,#5bb5a6)')}${bar('杂草',w,'linear-gradient(90deg,#e6cf8a,#d99a4e)')}
+    <p class="fn">${note}</p><div class="fb">${v>=1?`<button class="pri" data-f="harvest" type="button">收获 ${cropYield(k)} ${C.u}</button>`:`<button class="${m<=.75?'pri':''}" data-f="water" type="button" ${m>.75?'disabled':''}>${m>.75?'土还湿着':'浇水'}</button>`}<button data-f="weed" type="button" ${w<.17?'disabled':''}>${w<.17?'没有杂草':'除草'}</button></div>
+    <h5>换个种</h5><div class="fc">${Object.entries(CROPS).map(([c,o])=>`<button data-c="${c}" type="button" class="${c===cr?'on':FARM.arm===c?'arm':''}" title="${o.name}，${o.d} 天成熟"><span>${o.e}</span>${FARM.arm===c?'确定铲掉?':`${o.name}<small>${o.d} 天</small>`}</button>`).join('')}</div>
+    <h5>菜筐</h5><div class="fk">${Object.entries(CROPS).filter(([c])=>B[c]>0).map(([c,o])=>`<button data-s="${c}" type="button" title="${c==='sunflower'?'撒一把葵花籽':'端一盘给毛孩子'}">${o.e} <b>${B[c]}</b></button>`).join('')||'<em>还是空的，熟了就能往里收</em>'}</div>${Object.values(B).some(x=>x>0)?'<p class="fn">点一下端一盘给毛孩子吃，葵花籽是撒给麻雀的</p>':''}`;}
+$('farm').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const k=FARM.open,d=b.dataset;if(!k)return;
+  if(d.f==='close')farmOpen(null);else if(d.f==='water')bedWater(k);else if(d.f==='weed')bedWeed(k);else if(d.f==='harvest')bedHarvest(k);else if(d.s)basketServe(d.s);
+  else if(d.c&&d.c!==cropOf(k)){/* 已经长起来的要点两下，免得手滑铲掉 */if(growthOf(k)>.12&&FARM.arm!==d.c)FARM.arm=d.c;else{FARM.arm=null;bedPlant(k,d.c);}}
+  farmUI();};
+/* 麻雀：熟了的向日葵、玉米会招来几只，撒葵花籽一定来；毛孩子走近就飞 */
+function sparrow(){const g=new THREE.Group(),b=std(0xa5764f,{roughness:.9}),w=std(0xf0e2cc,{roughness:.9}),k=std(0x4a382e,{roughness:.7});
+  DM(new THREE.SphereGeometry(.1,10,8),b,0,.12,0,g).scale.set(.85,.85,1.15);DM(new THREE.SphereGeometry(.085,9,7),w,0,.1,.035,g).scale.set(.85,.8,1);DM(new THREE.SphereGeometry(.068,10,8),b,0,.22,.085,g);DM(new THREE.SphereGeometry(.04,7,5),w,0,.2,.115,g);DM(new THREE.ConeGeometry(.017,.05,5),k,0,.215,.165,g).rotation.x=Math.PI/2;
+  [-1,1].forEach(q=>{DM(new THREE.SphereGeometry(.011,5,4),k,q*.045,.235,.125,g);DM(new THREE.CylinderGeometry(.006,.006,.06,4),k,q*.03,.03,0,g);});const t=DM(RBox(.06,.015,.14,.005),k,0,.14,-.16,g);t.rotation.x=.3;mergeGroup(g);
+  const ws=[-1,1].map(q=>{const p=new THREE.Group();p.position.set(q*.07,.15,0);const m=DM(new THREE.SphereGeometry(.08,8,5),b,q*.05,0,-.02,p);m.scale.set(1,.18,1.1);g.add(p);return p;});g.visible=false;scene.add(g);return {g,ws};}
+function farmTick(dt,T){const G=yardItem('garden');
+  /* 浇水：水壶自己飞过去倒一圈 */
+  const cn=FARM.can;if(cn){cn.t+=dt;const u=G&&G.g.userData.can,D=3;if(!G||cn.t>=D){if(u){u.position.set(4.2,0,1.6);u.rotation.z=0;}FARM.can=null;}
+    else{const B=BEDS[cn.k],a=THREE.MathUtils.smoothstep(cn.t,0,.6),z=THREE.MathUtils.smoothstep(cn.t,D-.6,D),s=clamp((cn.t-.6)/(D-1.2),0,1),x=B.x-1.75+s*2.6,kk=a*(1-z);u.position.set(lerp(4.2,x,kk),1.45*kk,lerp(1.6,B.z+Math.sin(s*9)*.3*kk,kk));u.rotation.z=-.75*kk;
+      if(cn.t>.55&&cn.t<D-.5)for(let i=0;i<2;i++){const w=toWorld(G,u.position.x+.62+rand(-.08,.08),u.position.z+rand(-.12,.12));spawn(TEX.drop,V3(w.x,GY+1.3,w.z),{vel:V3(rand(-.2,.2)+.4,-.5,rand(-.25,.25)),gravity:7,life:.5,size:.075,grow:0});}}}
+  for(let i=FARM.fly.length-1;i>=0;i--){const f=FARM.fly[i];f.t+=dt;const u=clamp(f.t/.8,0,1);f.g.visible=f.t>0;f.g.position.set(lerp(f.a.x,f.b.x,u),GY+.3+Math.sin(u*Math.PI)*f.h,lerp(f.a.z,f.b.z,u));f.g.rotation.x+=dt*5;if(u>=1){scene.remove(f.g);f.g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});FARM.fly.splice(i,1);if(i%3===0)Sound.pop();if(!FARM.fly.length)yardT=0;}}
+  /* 麻雀 */
+  if(!FARM.bSt){FARM.bT-=dt;if(FARM.bT>0||!G)return;FARM.bT=rand(70,150);const L=Object.keys(BEDS).filter(k=>['sunflower','corn'].includes(cropOf(k))&&growthOf(k)>=1),seed=FARM.seed;FARM.seed=false;if(!seed&&(!L.length||nightT>.4||!dryDay()||WX.snow>.3))return;
+    if(!FARM.birds.length)for(let i=0;i<5;i++)FARM.birds.push(sparrow());const k=seed?null:pick(L),c=seed?toWorld(G,-4.6,3.4):toWorld(G,BEDS[k].x,BEDS[k].z>0?2.75:0),a=rand(0,6.28);
+    FARM.birds.forEach((b,i)=>{b.a=V3(c.x+Math.sin(a)*16+rand(-2,2),GY+8,c.z+Math.cos(a)*16+rand(-2,2));b.p=V3(c.x+rand(-1,1),0,c.z+rand(-.45,.45));b.p.y=GY+SNOWL.at(b.p.x,b.p.z);b.t=-i*.25;b.st='in';b.h=rand(0,6.28);b.hop=rand(.5,1.5);b.g.visible=false;});FARM.bSt={t:rand(16,26),c};return;}
+  const S=FARM.bSt;S.t-=dt;let up=0;const scare=S.t<0||pets.some(p=>p.out&&!p.hidden&&Math.hypot(p.pos.x-S.c.x,p.pos.z-S.c.z)<2.6);
+  for(const b of FARM.birds){const g=b.g;b.t+=dt;let flap=0;
+    if(b.st==='in'){const u=clamp(b.t/1.8,0,1),e=1-(1-u)*(1-u);g.visible=b.t>0;g.position.lerpVectors(b.a,b.p,e);g.position.y=lerp(b.a.y,b.p.y,1-Math.pow(1-u,1.6));g.rotation.y=Math.atan2(b.p.x-b.a.x,b.p.z-b.a.z);flap=1;if(u>=1){b.st='eat';b.t=0;}}
+    else if(b.st==='eat'){const h=b.hop-b.t;g.rotation.y=dampA(g.rotation.y,b.h,10,dt);if(h<0){const j=clamp(-h/.22,0,1);if(!b.j){b.j=true;b.h=rand(0,6.28);b.f=g.position.clone();b.q=V3(clamp(b.p.x+Math.sin(b.h)*.3,S.c.x-1.1,S.c.x+1.1),b.p.y,clamp(b.p.z+Math.cos(b.h)*.3,S.c.z-.5,S.c.z+.5));}g.position.lerpVectors(b.f,b.q,j);g.position.y=b.p.y+Math.sin(j*Math.PI)*.12;if(j>=1){b.p.copy(b.q);b.j=false;b.t=0;b.hop=rand(.6,2);}}else g.rotation.x=Math.max(0,Math.sin(b.t*13+b.h))*.7;
+      if(scare){b.st='out';b.t=-rand(0,.3);g.rotation.x=0;b.f=g.position.clone();const a=rand(0,6.28);b.a.set(b.f.x+Math.sin(a)*18,GY+10,b.f.z+Math.cos(a)*18);g.rotation.y=a;}}
+    else if(b.st==='out'){const u=clamp(b.t/2.2,0,1);g.position.lerpVectors(b.f,b.a,u*u*.6+u*.4);flap=b.t>0?1:0;if(u>=1){b.st='off';g.visible=false;}}
+    if(b.st!=='off')up++;b.ws.forEach((w,i)=>{const q=i?1:-1;w.rotation.z=flap?q*Math.sin(T*34+b.h)*.9:0;w.rotation.y=flap?0:q*1.15;});}
+  if(!up)FARM.bSt=null;}
 /* 障碍路线（游乐场自己的坐标）：run 跑过去，jump 起跳到落点，tube 压低身子钻，saw 走跷跷板 */
 const AG=[['run',-3,5],['jump',-3,2.2,.95],['run',-3,2],['jump',-3,-.4,1.05],['run',-3,-.75],['jump',-3,-3.2,.85],['run',-2.6,-4.9],['run',-.2,-5.6],['run',2,-5.3],['run',2.6,-4.3],['tube',2.6,-.95],['run',2.6,0],['saw',2.6,3.75],['run',2.6,6]];
 function agStart(p,byOwner){const it=yardItem('course');if(!it)return false;p.ag={it,i:0,t:0,own:byOwner,saw:false};p.setState('agility',40);p.sayRaw(pick(['预备——冲!','看我的!','我来啦!']),1);return true;}
@@ -4575,7 +4692,7 @@ if(WP){
 }
 /* 快进宠物（测试用，不渲染） */
 function simPets(dt,t){updYard(dt,t);for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
-window.__cafe={LOD,lodSt:()=>lodSt,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,wxGround,SNOWL,SNOWFX,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
+window.__cafe={LOD,lodSt:()=>lodSt,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,wxGround,SNOWL,SNOWFX,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,FARM,BEDS,CROPS,cropOf,moistOf,weedOf,giantOf,bedWater,bedWeed,bedHarvest,bedPlant,basketServe,farmOpen,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
 </html>
