@@ -121,6 +121,8 @@ def merge_save(old, new):
     out['diary'] = diary[-MAX_DIARY:]
     flags = dict(old.get('flags') or {})
     flags.update(new.get('flags') or {})
+    for k in [k for k in flags if re.match(r'(sun_|weed).*\d{4}-\d+-\d+$', k)]:
+        del flags[k]  # 老版本每天每只记一个带日期的标记，越积越多
     out['flags'] = flags
     return out
 
