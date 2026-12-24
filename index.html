@@ -65,7 +65,7 @@ body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans S
 
 /* 毛玻璃面板：半透明白 + 模糊提饱和 + 颗粒 + 左上高光 + 多层内外阴影（参考本地自测工作台） */
 .glass{background:var(--lg-sheen),var(--lg-grain),rgba(255,248,240,.42);backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);-webkit-backdrop-filter:blur(30px) saturate(1.6) brightness(1.06);
-  border:none;border-radius:22px;box-shadow:var(--lg-inner),var(--lg-depth);color:var(--g-txt);font-family:-apple-system,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif}
+  border:none;border-radius:22px;box-shadow:var(--lg-inner),var(--lg-depth);color:var(--g-txt);font-family:-apple-system,"SF Pro Text","PingFang SC","Helvetica Neue","Segoe UI","Microsoft YaHei",sans-serif}
 /* 流畅档：面板不做实时模糊（画面每帧在变，浏览器每帧都得重新糊一遍，集显很吃力），换成不透一点的底色 */
 body.lowq .glass,body.lowq .panel,body.lowq #hint{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--lg-sheen),rgba(252,244,235,.93)}
 body.lowq .toast{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(91,63,51,.88)}
@@ -77,7 +77,7 @@ body.lowq .toast{backdrop-filter:none;-webkit-backdrop-filter:none;background:rg
 .tool:hover{background:rgba(255,255,255,.5);color:var(--g-txt);box-shadow:var(--g-btn)}
 .tool:active{transform:translateY(1px)}
 .tool.active{background:rgba(255,255,255,.72);color:var(--g-indigo);font-weight:600;box-shadow:var(--g-active)}
-.tool kbd{position:absolute;top:4px;right:5px;font-size:9px;line-height:1;color:var(--g-mut);opacity:.55;font-family:"SF Mono",ui-monospace,Menlo,monospace}
+.tool kbd{position:absolute;top:4px;right:5px;font-size:9px;line-height:1;color:var(--g-mut);opacity:.55;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
 .tool.active kbd{color:var(--g-indigo)}
 .sep{width:1px;height:34px;background:rgba(90,50,30,.08);margin:0 5px}
 #hint{position:fixed;left:50%;bottom:94px;transform:translateX(-50%);font-size:12px;color:var(--g-mut);background:var(--lg-sheen),rgba(255,255,255,.5);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);padding:5px 14px;border-radius:99px;white-space:nowrap;box-shadow:var(--g-btn);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s,visibility .5s}
@@ -2549,7 +2549,7 @@ const MAX_PETS=26;
 /* ---------- 存档：localStorage，自动保存；离线回来按离开时长补算 ---------- */
 const SAVE_KEY='petHome.save.v1';
 let SAVE=null;try{SAVE=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');}catch(e){SAVE=null;}
-/* 共用存档：壁纸（Plash）和网页版（Chrome）是两个浏览器，存档放在本地服务 server.py 里。
+/* 共用存档：壁纸（Plash / Windows 上是 Lively）和网页版（Chrome）是两个浏览器，存档放在本地服务 server.py 里。
    同一时间只有一个"主"写存档：网页版在前台（prio 2）> 壁纸（prio 1）；其余的跟着读，不写日记、不自动拍照。 */
 const SYNC={id:Math.random().toString(36).slice(2,10),online:false,leader:null,lastApplied:0,role:'solo',pushing:false,off:new URLSearchParams(location.search).has('nosync')};/* ?nosync=1：测试用，完全不碰共享存档/相册 */
 const syncPrio=()=>WP?1:(document.hidden?0:2);

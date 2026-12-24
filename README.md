@@ -1,6 +1,6 @@
 # pp_dogs · 毛孩子之家
 
-一个 3D 小屋，里面住着猫、狗、兔子，屋外有草地、湖和慢慢走动的恐龙。可以在浏览器里当网页玩，也可以挂成 Mac 的动态桌面壁纸。
+一个 3D 小屋，里面住着猫、狗、兔子，屋外有草地、湖和慢慢走动的恐龙。可以在浏览器里当网页玩，也可以挂成 Mac / Windows 的动态桌面壁纸。
 
 - **网页版**：`http://localhost:8765/` —— 能撸毛、投喂、扔毛线球、拖动宠物、拍照、看日记相册
 - **壁纸版**：`http://localhost:8765/?wallpaper=1` —— 同一个页面，隐藏所有按钮、静音、镜头铺满屏幕、跟着真实时间和天气走
@@ -9,8 +9,8 @@
 
 ## 环境要求
 
-- macOS（壁纸用 Plash；本地服务查天气时会调用系统自带的 `/usr/bin/curl`）
-- Python 3.8+，只用标准库，不用装任何依赖
+- macOS（壁纸用 Plash），或 Windows 10 / 11（壁纸用 Lively Wallpaper，见下面「Windows」一节）
+- Python 3.8+，只用标准库，不用装任何依赖（查天气优先用系统自带的 curl，没有就用 Python 自己查）
 - 不用联网也能打开（three.js 等依赖都在 `vendor/` 里）；只有实时天气要联网，从 [Open-Meteo](https://open-meteo.com/) 查（免费、无需 key）
 
 ## 启动 localhost:8765
@@ -30,13 +30,13 @@ python3 server.py 8765
 
 服务只监听 `127.0.0.1`，存档和照片保存在项目下的 `data/`（已在 `.gitignore` 里，不会提交）。
 
-## 设成桌面壁纸（Plash）
+## 设成桌面壁纸（Mac，Plash）
 
 1. 在 Mac App Store 安装免费的 **Plash**
 2. 菜单栏 Plash 图标 → **Add Website** → 填 `http://localhost:8765/?wallpaper=1`
 3. 想在壁纸上直接撸毛/拖动宠物，打开 Plash 的 **Browsing Mode**
 
-## 开机自动启动（launchd）
+## 开机自动启动（Mac，launchd）
 
 壁纸要一直有服务在跑，建议设成开机自启。仓库里有模板 `deploy/com.local.pet-cafe.plist.example`，在项目目录下执行，把里面的 `__PYTHON3__`、`__PROJECT_DIR__` 换成你自己的路径再装：
 
@@ -61,6 +61,29 @@ launchctl bootout gui/$(id -u)/com.local.pet-cafe && rm ~/Library/LaunchAgents/c
 ```
 
 日志在 `/tmp/pet-cafe.log`。
+
+## Windows
+
+1. 装 [Python 3](https://www.python.org/downloads/windows/)（安装时勾上 Add python.exe to PATH），把项目克隆或下载解压到一个固定的文件夹
+2. 双击 `deploy\windows\pet-home.bat`，按数字选：
+
+   | 按键 | 作用 |
+   |---|---|
+   | `1` | 后台启动服务，并在浏览器打开 |
+   | `2` | 停止服务 |
+   | `3` | 打开开机自启（登录后自动在后台启动，不弹黑窗口） |
+   | `4` | 关掉开机自启 |
+   | `5` | 退出菜单（服务继续在后台跑） |
+
+3. 设成壁纸：装免费的 [Lively Wallpaper](https://github.com/lively-community/lively)，添加壁纸时填网址 `http://127.0.0.1:8765/?wallpaper=1`。想在桌面上直接撸毛，在 Lively 的设置里打开鼠标输入
+
+说明：
+
+- Windows 上用 `127.0.0.1`，别用 `localhost`：Windows 会先试 IPv6，每次连接都可能慢一截
+- 改了 `server.py` 后按 `2` 再按 `1` 重启；项目文件夹挪了位置要重新按一次 `3`
+- 打不开时看 `data\server.log`，或者在项目文件夹里运行 `py -3 server.py` 直接看报错
+- 每台电脑的存档各存各的。想把毛孩子搬过去，两边都停掉服务，再把 `data` 文件夹整个拷过去
+- 这套脚本是在 Mac 上写的，服务端做过模拟测试，还没在真的 Windows 上跑过；有问题欢迎提 issue
 
 ## 实时天气
 
@@ -95,7 +118,7 @@ launchctl bootout gui/$(id -u)/com.local.pet-cafe && rm ~/Library/LaunchAgents/c
 | `server.py` | 本地服务：托管页面 + 存档 / 相册 / 天气接口 |
 | `models/` | 猫狗兔和恐龙的 GLB 模型（mint.gg，CC0） |
 | `vendor/` | 第三方库原文件：three.js 0.170、meshoptimizer 0.22（都是 MIT，许可证在各自目录里） |
-| `deploy/` | 开机自启的 launchd 模板 |
+| `deploy/` | 开机自启：Mac 的 launchd 模板、Windows 的启动菜单 `windows/pet-home.bat` |
 | `data/` | 运行时生成的存档和照片（不提交） |
 | `CLAUDE.md` | 开发约定和各系统说明 |
 | `_dbg.js`、`_glbview.html` | 调试用的小工具 |
