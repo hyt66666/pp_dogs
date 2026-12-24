@@ -1036,7 +1036,8 @@ float simH(vec2 p){return texture2D(tSim,(p-uSB.xy)/uSB.zw).x;}
 `;
 const WAVE_U={uWT:WAVE.t,uWA:WAVE.amp,tSim:WSIM.tex,uSB:{value:WSIM.box}};
 /* 湖底高度（相对 GY），k = 归一化半径 */
-const BED=[[0,-1.5],[.3,-1.42],[.55,-1.17],[.75,-.86],[.88,-.54],[.95,-.29],[1,-.115],[1.03,-.035],[1.05,-.006],[1.07,-.006]];
+/* 岸边一圈浅滩，过了 .85 往里坡一下子陡下去，湖心 3 米出头 */
+const BED=[[0,-3.2],[.3,-3.05],[.5,-2.65],[.65,-2.05],[.78,-1.3],[.88,-.7],[.95,-.31],[1,-.115],[1.03,-.035],[1.05,-.006],[1.07,-.006]];
 function bedY(k){if(k>=1.05)return 0;for(let i=1;i<BED.length;i++)if(k<=BED[i][0]){const [a,b]=BED[i-1],[c,d]=BED[i],t=(k-a)/(c-a);return b+(d-b)*t;}return 0;}
 
 /* 树的造型。都是单位大小：松树冠 y 0~1、半径 1；圆树冠大致在半径 1 的球里；树干 y 0~1。颜色只存明暗（里面暗、梢头亮），色相由每棵树的实例颜色给。
@@ -1201,7 +1202,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
     put(new THREE.IcosahedronGeometry(1,0),420,std(0xffffff,{roughness:1,flatShading:true}),()=>{const k=Math.random()<.45?rand(.84,1.02):Math.sqrt(Math.random())*.9,a=rand(0,6.28),s=rand(.04,.13)*(Math.random()<.12?2:1);d.position.set(...at(k,a));d.scale.set(s*1.3,s*.55,s);d.rotation.set(rand(-.2,.2),rand(0,6.28),rand(-.2,.2));c.set(pick([0xa39d90,0xc9bfae,0x8b8578,0xb79f7f,0x7d8478]));});
     /* 水草：一丛丛，梢头跟着水流晃 */
     const wg=new THREE.ConeGeometry(.045,1,4,4);wg.translate(0,.5,0);const wm=std(0xffffff,{roughness:1});wm.onBeforeCompile=sh=>{sh.uniforms.uWT=WAVE.t;sh.vertexShader='uniform float uWT;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n{float q=position.y*position.y;transformed.x+=sin(uWT*1.1+instanceMatrix[3].x*2.)*2.2*q*.1;transformed.z+=cos(uWT*.9+instanceMatrix[3].z*2.)*2.2*q*.1;}');};wm.customProgramCacheKey=()=>'pondWeed';
-    const cl=Array.from({length:15},()=>[rand(.35,.88),rand(0,6.28)]);put(wg,180,wm,i=>{const [ck,ca]=cl[i%15],k=clamp(ck+rand(-.05,.05),.1,.9),a=ca+rand(-.07,.07);d.position.set(...at(k,a));const h=Math.min(-bedY(k)-.2,rand(.3,.85));d.scale.set(1,Math.max(.12,h),1);d.rotation.set(rand(-.15,.15),rand(0,6),rand(-.15,.15));c.setHSL(rand(.24,.33),.5,rand(.2,.36));});}
+    const cl=Array.from({length:15},()=>[rand(.35,.88),rand(0,6.28)]);put(wg,180,wm,i=>{const [ck,ca]=cl[i%15],k=clamp(ck+rand(-.05,.05),.1,.9),a=ca+rand(-.07,.07);d.position.set(...at(k,a));const h=Math.min(-bedY(k)-.2,rand(.35,1.5));d.scale.set(1,Math.max(.12,h),1);d.rotation.set(rand(-.15,.15),rand(0,6),rand(-.15,.15));c.setHSL(rand(.24,.33),.5,rand(.2,.36));});}
   // 水面：自定义着色——浅水到深水的渐变、流动的波光、随视角的天空反光、太阳高光、岸边一圈白沫；夜里变暗
   // 网格在 XY 平面（Reflector 要求朝 +Z），再转平；aK = 归一化半径（0 湖心 → 1 岸边）
   const kGeo=(()=>{const seg=216,ks=Array.from({length:49},(_,i)=>i/48*1.035),pos=[],kk=[],idx=[];
@@ -1243,7 +1244,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
         vec4 uv=vUv;uv.xy+=N.xz*uCrop*uv.w*.09;uv.xy=clamp(uv.xy,vec2(.002)*uv.w,vec2(.998)*uv.w);
         vec4 r=uRefl>.5?refT(uv.xy/uv.w):vec4(0.);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.))*vec3(.88,.95,1.);
         float F=min(.045+.955*pow(1.-nd2,3.6),.75);
-        vec3 R=refract(-V,N,.752),ab=vec3(1.05,.3,.27),sc=vec3(.035,.2,.225)*lit;
+        vec3 R=refract(-V,N,.752),ab=vec3(1.05,.3,.27),sc=vec3(.035,.2,.225)*lit*mix(vec3(1.),vec3(.5,.62,.7),smoothstep(.5,2.6,bedD(vK)));/* 越深的水越暗越蓝 */
         vec3 S=normalize(-uL);vec3 H=normalize(S+V);
         /* 太阳高光：一片很淡的亮带 + 上面细碎的闪光；远处小波纹比像素还细就收掉，不然转镜头时一片乱闪。不能做成又宽又亮的一块，正对反光时整片水会糊成白的 */
         vec2 q3=p*13.+vec2(uWT*.7,uWT*.5),q4=p*21.+vec2(-uWT*.9,uWT*.6);float c0=n(q3),d0=n(q4),fd=1.-smoothstep(.35,1.1,length(fwidth(p))*13.);
@@ -1843,7 +1844,7 @@ if(uTOn>.5){${crown?'gl_FragColor.rgb*=mix(.74,1.1,smoothstep('+crown[0]+','+cro
     LIFE.fish.add(body,patch,tail,fin);LIFE.fishTail=tail;LIFE.fishBody=body;LIFE.fishPatch=patch;}
   /* 水底下慢慢游的锦鲤 */
   LIFE.koi=Array.from({length:6},(_,i)=>{const g=LIFE.fish.clone(true);g.remove(g.children[0],g.children[1]);const [b,pt,tl]=g.children,c=LIFE.fishMats[[0,1,2,0,1,0][i]];b.material=c;b.castShadow=true;tl.children[0].material=c;pt.material=LIFE.fishMats[i===1||i===4?0:1];g.scale.setScalar(rand(.95,1.35));
-    const q=lakeAt(rand(0,6.28),rand(.2,.6));g.position.set(q.x,WATER_Y-.4,q.z);scene.add(g);return {g,tl,head:rand(0,6.28),sp:.3,d:rand(.28,.5),ph:rand(0,9),tgt:null};});
+    const q=lakeAt(rand(0,6.28),rand(.2,.6));g.position.set(q.x,WATER_Y-.4,q.z);scene.add(g);return {g,tl,head:rand(0,6.28),sp:.3,d:i%3?rand(.28,.55):rand(.7,1.1)/* 有的游得深，看着就淡 */,ph:rand(0,9),tgt:null};});
   LIFE.fish.visible=false;scene.add(LIFE.fish);LIFE.fishT=rand(6,18);LIFE.jump=null;
 }
 function updLife(dt,T){
@@ -1880,7 +1881,7 @@ function updLife(dt,T){
   // 鱼跳
   for(const f of LIFE.koi){const p=f.g.position;if(!f.tgt||Math.hypot(f.tgt.x-p.x,f.tgt.z-p.z)<.5)f.tgt=lakeAt(rand(0,6.28),Math.sqrt(Math.random())*.72);
     const dog=pets.find(q=>q.swimming&&Math.hypot(q.pos.x-p.x,q.pos.z-p.z)<2.2);if(dog&&!f.run){f.run=1.6;const a=Math.atan2(p.x-dog.pos.x,p.z-dog.pos.z),q={x:p.x+Math.sin(a)*4,z:p.z+Math.cos(a)*4};f.tgt=lakeK(q.x,q.z)<.75?q:lakeAt(lakeAngle(p.x,p.z)+1.2,.6);}if(f.run)f.run=Math.max(0,f.run-dt);
-    f.sp=damp(f.sp,f.run?1.7:.28+.14*Math.sin(T*.4+f.ph),3,dt);f.head=dampA(f.head,Math.atan2(f.tgt.x-p.x,f.tgt.z-p.z),f.run?5:1.1,dt);p.x+=Math.sin(f.head)*f.sp*dt;p.z+=Math.cos(f.head)*f.sp*dt;p.y=WATER_Y-f.d-.06*Math.sin(T*.5+f.ph);
+    f.sp=damp(f.sp,f.run?1.7:.28+.14*Math.sin(T*.4+f.ph),3,dt);f.head=dampA(f.head,Math.atan2(f.tgt.x-p.x,f.tgt.z-p.z),f.run?5:1.1,dt);p.x+=Math.sin(f.head)*f.sp*dt;p.z+=Math.cos(f.head)*f.sp*dt;{const y=Math.max(WATER_Y-f.d-.06*Math.sin(T*.5+f.ph),GY+bedY(lakeK(p.x,p.z))+.22);p.y=damp(p.y,Math.min(y,WATER_Y-.2),2,dt);}/* 游到浅处就浮上来，不钻泥里 */
     f.wag=(f.wag||0)+dt*(3+f.sp*9);const w=Math.sin(f.wag);f.tl.rotation.y=w*.5;f.g.rotation.y=f.head-w*.09;}
   if(!LIFE.jump){LIFE.fishT-=dt;if(LIFE.fishT<=0&&OUT.pond&&(day>.5||Math.random()<.3)){LIFE.fishT=rand(12,35);const a=rand(0,6.28),k=rand(.2,.7),A=lakeAt(a,k),dir=rand(0,6.28),B=V3(A.x+Math.sin(dir)*1.4,0,A.z+Math.cos(dir)*1.4);
       if(lakeK(B.x,B.z)<.95){LIFE.jump={A,B,t:0,dir};LIFE.fish.visible=true;ripple(A.x,A.z,.7);const c=Math.random();LIFE.fishBody.material=c<.6?LIFE.fishMats[0]:LIFE.fishMats[2];LIFE.fishPatch.visible=c<.8;if(Sound.on)Sound.tone(420,160,.09,'sine',.08);}}}
