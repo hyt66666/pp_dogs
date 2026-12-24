@@ -2089,19 +2089,19 @@ function throwBread(pt){sxBread(pt);for(let i=0;i<5;i++){const m=new THREE.Mesh(
   if(!FLAGS.duckBread){FLAGS.duckBread=1;toast('🍞 撒了面包屑，鸭子们游过来抢啦');}}
 function updCrumbs(dt){for(let i=CRUMBS.length-1;i>=0;i--){const c=CRUMBS[i];c.t+=dt;c.ph+=dt;c.m.position.y=WATER_Y+.01+Math.sin(c.ph*2)*.01;if(c.t>30){scene.remove(c.m);CRUMBS.splice(i,1);}}}
 function duckGrab(f){f.st='held';f.flap=1;f.hop=0;f.hopV=0;quack(f,pick(['嘎嘎嘎!','放我下来!','嘎!!']),3);if(duckWet(f)){ripple(f.m.position.x,f.m.position.z,.8);}}
-function duckRelease(f){f.st='fall';f.vy=0;}
+function duckRelease(f){f.st='fall';f.vy=0;f.dropAt=f.drag;}
 // 拎着的时候能放到院子和湖里（不进屋、不去屋后林地），跟拎宠物的范围一样
 function duckDragTarget(hp){let x=clamp(hp.x,YARD.x0+.5,YARD.x1-.5),z=clamp(hp.z,YARD.z0+.5,YARD.z1-.5);
   if(x<HOUSE.x1+.6&&z<HOUSE.z1+.6){if(HOUSE.x1+.6-x<HOUSE.z1+.6-z)x=HOUSE.x1+.6;else z=HOUSE.z1+.6;}
-  if(x<HOUSE.x1&&z<HOUSE.z1+.6)z=HOUSE.z1+.6;return V3(x,HOLD_Y-.4,z);}
+  if(x<HOUSE.x1&&z<HOUSE.z1+.6)z=HOUSE.z1+.6;return V3(x,0,z);}
 function duckUpdate(f,dt,T){const p=f.m.position,b=f.b;f.t-=dt;
   if(f.sayT>0){f.sayT-=dt;if(f.sayT<=0)f.bub.classList.remove('show');}
   const wet=duckWet(f);let wantSp=0,tgt=null,flapK=0,pitch=0,headYaw=0,headPitch=0,turn=1.6;
   const dog=pets.find(q=>q.isDog&&q.out&&Math.hypot(q.pos.x-p.x,q.pos.z-p.z)<(q.swimming?3.4:2.6));
   if(f.st==='held'){f.flap=1;_dv.copy(f.drag||p);p.lerp(_dv,1-Math.exp(-12*dt));p.y+=Math.sin(T*9)*.01;flapK=1;
     if(Math.random()<dt*.5)quack(f,pick(['嘎嘎!','扑腾扑腾','嘎?!']));}
-  else if(f.st==='fall'){f.vy=Math.max(f.vy-9*dt,-3.2);p.y+=f.vy*dt;flapK=1;const gy=wet?WATER_Y-.015:GY+.08+SNOWL.at(p.x,p.z)*.75;
-    if(p.y<=gy){p.y=gy;f.vy=0;if(wet){ripple(p.x,p.z,1);ripple(p.x,p.z,.5);f.st='swim';f.t=rand(2,4);f.tgt=null;quack(f,pick(['嘎!','扑通~','回家咯']));}
+  else if(f.st==='fall'){if(f.dropAt){const k=1-Math.exp(-20*dt);p.x+=(f.dropAt.x-p.x)*k;p.z+=(f.dropAt.z-p.z)*k;}f.vy=Math.max(f.vy-9*dt,-3.2);p.y+=f.vy*dt;flapK=1;const gy=wet?WATER_Y-.015:GY+.08+SNOWL.at(p.x,p.z)*.75;
+    if(p.y<=gy){p.y=gy;f.vy=0;f.dropAt=null;if(wet){ripple(p.x,p.z,1);ripple(p.x,p.z,.5);f.st='swim';f.t=rand(2,4);f.tgt=null;quack(f,pick(['嘎!','扑通~','回家咯']));}
       else{f.st='walk';f.tgt=null;quack(f,pick(['嘎?','这是哪','要回湖里']),1);}}}
   else if(f.st==='walk'){/* 岸上：摇摇摆摆走回湖里；挡在屋子前面就先绕到屋角 */
     const a=lakeAngle(p.x,p.z),sh=lakeAt(a,.75);tgt=sh;
@@ -2340,7 +2340,7 @@ function bumpRel(a,b,d){const k=relKey(a,b),v0=rel(a,b),v=clamp(v0+d,-100,100);R
 const friendsOf=p=>pets.filter(o=>o!==p&&rel(p,o)>=40).sort((a,b)=>rel(p,b)-rel(p,a));
 const rivalsOf=p=>pets.filter(o=>o!==p&&rel(p,o)<=-30).sort((a,b)=>rel(p,a)-rel(p,b));
 function diary(text,kind='life'){if(SYNC.role==='follower')return;const last=DIARY[DIARY.length-1];if(last&&last.text===text&&Date.now()-last.ts<60000)return;DIARY.push({ts:Date.now(),text,kind});if(DIARY.length>600)DIARY.splice(0,DIARY.length-600);if(typeof onDiary==='function')onDiary();}
-const HOLD_Y=2.7;
+const HOLD_UP=1.05;/* 拎起来离它脚下那块地方多高 */
 let GAIT_K=.68;// 步频微调系数：实测猫/金毛/腊肠在 .68 时着地的脚基本不滑（腿是弯的，有效摆幅比直腿小）
 
 /* =====================================================================
@@ -2348,7 +2348,7 @@ let GAIT_K=.68;// 步频微调系数：实测猫/金毛/腊肠在 .68 时着地�
    ===================================================================== */
 let holdingDuck=null,hoverDuck=null,hoverBed=null,mode='hand',night=false,nightT=0,patCount=(SAVE&&FLAGS.patDay===todayKey())?(SAVE.patCount||0):0,selected=null,follow=false,focusT=0,hovered=null,holding=null,cursorFloor=null,laserOn=false;
 const pets=[],bowls=[],balls=[];
-const dragPoint=V3();
+const dragPoint=V3(),dragV=V3();/* 松手会落在哪（y = 那里的落脚高度）、这个点移动得多快 */
 const camRight=V3(1,0,0);
 
 /* =====================================================================
@@ -3287,9 +3287,13 @@ class Pet{
   }
   grab(){
     this.surface=null;this.jump=null;this.setState('held',999);this.heldT=0;this.tilt=0;this.struggled=false;
-    dragPoint.set(this.pos.x,HOLD_Y,this.pos.z);this.say('held');Sound.voice(this,'surprise');
+    dragPoint.set(this.pos.x,this.pos.y,this.pos.z);dragV.set(0,0,0);this.dropAt=null;this.say('held');Sound.voice(this,'surprise');
   }
-  release(){const v=this.lastV;this.vel.set(clamp(v.x*.35,-6,6),1.2,clamp(v.z*.35,-6,6));this.setState('fall',99);}
+  // 松手：鼠标停着就稳稳落在 dragPoint 那一点；甩着松手才会飞出去
+  release(){const f=dragV.length();this.lastV.set(0,0,0);
+    if(f>7){const k=Math.min(6,(f-7)*.35+1.5)/f;this.dropAt=null;this.vel.set(dragV.x*k,1.6,dragV.z*k);}
+    else{this.dropAt={x:dragPoint.x,z:dragPoint.z,y:dragPoint.y};this.vel.set(0,.6,0);}
+    this.setState('fall',99);}
 
   /* ---------- 每帧更新 ---------- */
   updNeeds(dt){
@@ -3303,21 +3307,23 @@ class Pet{
   }
   updHeld(dt){
     this.heldT+=dt;const px=this.pos.x,pz=this.pos.z;
-    this.pos.x=damp(this.pos.x,dragPoint.x,16,dt);this.pos.z=damp(this.pos.z,dragPoint.z,16,dt);this.pos.y=damp(this.pos.y,HOLD_Y-(this.hip+.55)*this.size,12,dt);
+    this.pos.x=damp(this.pos.x,dragPoint.x,16,dt);this.pos.z=damp(this.pos.z,dragPoint.z,16,dt);this.pos.y=damp(this.pos.y,dragPoint.y+HOLD_UP,12,dt);
     const vx=(this.pos.x-px)/dt,vz=(this.pos.z-pz)/dt;this.lastV.set(vx,0,vz);
     const vr=vx*camRight.x+vz*camRight.z;this.tilt=damp(this.tilt,clamp(-vr*.07,-.7,.7),7,dt);
     this.heading=dampA(this.heading,Math.atan2(camera.position.x-this.pos.x,camera.position.z-this.pos.z),8,dt);
     if(this.heldT>3.2&&!this.struggled){this.struggled=true;this.say('held2');Sound.voice(this,'surprise');}
   }
   updFall(dt){
-    const prevY=this.pos.y;this.vel.y-=26*dt;this.pos.addScaledVector(this.vel,dt);
+    const prevY=this.pos.y,da=this.dropAt;this.vel.y-=26*dt;this.pos.addScaledVector(this.vel,dt);
+    if(da){this.pos.x=damp(this.pos.x,da.x,26,dt);this.pos.z=damp(this.pos.z,da.z,26,dt);}
     const inH=inHouse(this.pos.x,this.pos.z);
     if(inH){this.pos.x=clamp(this.pos.x,WALK.minX,WALK.maxX);this.pos.z=clamp(this.pos.z,WALK.minZ,WALK.maxZ);}
     else{this.pos.x=clamp(this.pos.x,YARD.x0,YARD.x1);this.pos.z=clamp(this.pos.z,YARD.z0,YARD.z1);}
     this.tilt=damp(this.tilt,0,8,dt);
     const wet=!inH&&lakeK(this.pos.x,this.pos.z)<1;
-    const s=inH?surfaceBelow(this.pos.x,this.pos.z,prevY):null,gy=inH?Math.max(groundH(this.pos.x,this.pos.z),s?s.y:0):wet?this.swimY():GY+this.snowUp();
+    const s=inH?(da?surfaceBelow(da.x,da.z,da.y+.1):surfaceBelow(this.pos.x,this.pos.z,prevY)):null,gy=inH?Math.max(groundH(this.pos.x,this.pos.z),s?s.y:0):wet?this.swimY():GY+this.snowUp();
     if(this.pos.y<=gy&&this.vel.y<0){
+      if(da){this.pos.x=da.x;this.pos.z=da.z;this.dropAt=null;}
       this.pos.y=gy;this.vel.set(0,0,0);this.squash=1;Sound.pat();
       this.out=!inH;this.swimming=wet;if(this.out){this.outT=0;this.outMax=rand(90,210);}
       if(wet){ripple(this.pos.x,this.pos.z,1.6);ripple(this.pos.x,this.pos.z,1);this.sayRaw(pick(['扑通!','咕噜咕噜…','啊!水!']),1);this.setState('swim',rand(3,6));this.target=lakeAt(rand(0,6.28),rand(.2,.7));return;}
@@ -4220,17 +4226,39 @@ addEventListener('keydown',e=>{
 /* =====================================================================
    指针：撸 / 拎 / 放饭盆 / 扔球 / 激光
    ===================================================================== */
-const raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2(),floorPlane=new THREE.Plane(V3(0,1,0),0),holdPlane=new THREE.Plane(V3(0,1,0),-HOLD_Y);
+const raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2(),floorPlane=new THREE.Plane(V3(0,1,0),0);
 const ptr={x:0,y:0,in:false};let ptrDirty=false,downInfo=null,lastTap={pet:null,t:0};
 function setRay(x,y){const r=renderer.domElement.getBoundingClientRect();ndc.set(((x-r.left)/r.width)*2-1,-((y-r.top)/r.height)*2+1);raycaster.setFromCamera(ndc,camera);}
-function pickPet(){const hits=raycaster.intersectObjects(pets.filter(p=>!p.hidden).map(p=>p.root),true);for(const h of hits){if(h.object.userData.pet)return h.object.userData.pet;}return null;}
-function pickDuck(){const hits=raycaster.intersectObjects(OUT.floaties.map(f=>f.m),true);return hits.length?hits[0].object.userData.duck||null:null;}
+const pickAt=V3();// 最近一次点中身上的哪一点
+function pickPet(){const hits=raycaster.intersectObjects(pets.filter(p=>!p.hidden).map(p=>p.root),true);for(const h of hits){if(h.object.userData.pet){pickAt.copy(h.point);return h.object.userData.pet;}}return null;}
+function pickDuck(){const hits=raycaster.intersectObjects(OUT.floaties.map(f=>f.m),true);if(hits.length)pickAt.copy(hits[0].point);return hits.length?hits[0].object.userData.duck||null:null;}
 const waterPlane=new THREE.Plane(V3(0,1,0),-WATER_Y);
 function waterPoint(){const p=V3();return raycaster.ray.intersectPlane(waterPlane,p)?p:null;}
 const groundPlane=new THREE.Plane(V3(0,1,0),-GY);
 function groundPoint(){const p=V3();return raycaster.ray.intersectPlane(groundPlane,p)?p:null;}
 function pickDecor(){const hits=raycaster.intersectObjects(DECOR.items.map(i=>i.g),true);return hits.length?hits[0].object.userData.decor||null:null;}
 function floorPoint(){const p=V3();return raycaster.ray.intersectPlane(floorPlane,p)?p:null;}
+/* 拎着东西拖：鼠标一直“捏着”按下去时点中的那一点，小家伙就在那一点原来的相对位置正下方落地。
+   所以原地松手＝放回原处。只有落脚的地方高度不同（沙发、桌子、院子、水面）时才换一个平面来算。 */
+const HOLD={rel:0,ox:0,oz:0,x:0,z:0,y:0,px:0,py:0,lv:0,t:0},_hpl=new THREE.Plane(V3(0,1,0),0),_hp=V3(),_hq=V3();
+function holdStart(pos,d){HOLD.rel=d.at.y-pos.y;HOLD.ox=pos.x-d.at.x;HOLD.oz=pos.z-d.at.z;HOLD.x=pos.x;HOLD.y=pos.y;HOLD.z=pos.z;HOLD.px=d.x;HOLD.py=d.y;HOLD.lv=pos.y;HOLD.t=0;}
+function petSup(p,x,z){if(!inHouse(x,z))return lakeK(x,z)<1?p.swimY():GY+SNOWL.at(x,z)*.6;const s=surfaceBelow(x,z,9);return Math.max(groundH(x,z),s?s.y:0);}
+function petClamp(q){q.x=clamp(q.x,WALK.minX,YARD.x1-.5);q.z=clamp(q.z,WALK.minZ,YARD.z1-.5);if(q.x>=HOUSE.x1)q.z=Math.max(q.z,YARD.z0+.5);
+  /* 墙里面站不了：贴到近的一侧 */
+  if(inHouse(q.x,q.z)){if(q.x>WALK.maxX)q.x=q.x>(WALK.maxX+HOUSE.x1)/2?HOUSE.x1+.4:WALK.maxX;if(q.z>WALK.maxZ)q.z=q.z>(WALK.maxZ+HOUSE.z1)/2?HOUSE.z1+.4:WALK.maxZ;}}
+function duckClamp(q){const o=duckDragTarget(q);q.x=o.x;q.z=o.z;}
+const HOLD_LV=()=>{const a=[0,GY,WATER_Y];for(const s of surfaces)if(!a.includes(s.y))a.push(s.y);return a;};
+function holdAt(sup,clampTo,out){
+  if(Math.hypot(ptr.x-HOLD.px,ptr.y-HOLD.py)<8){out.set(HOLD.x,HOLD.y,HOLD.z);return true;}
+  let far=0;const at=h=>{_hpl.constant=-(h+HOLD.rel);if(!raycaster.ray.intersectPlane(_hpl,_hp))return null;const x=_hp.x+HOLD.ox,z=_hp.z+HOLD.oz;_hq.set(x,0,z);clampTo(_hq);
+    if(h>.3){/* 台面都很窄，差一点就吸过去 */let bd=.5,bx=0,bz=0;for(const s of surfaces)if(s.y===h){let sx,sz;if(s.type==='c'){const d=Math.hypot(x-s.x,z-s.z)||1,k=Math.min(1,s.r*.95/d);sx=s.x+(x-s.x)*k;sz=s.z+(z-s.z)*k;}else{sx=clamp(x,s.x0+.02,s.x1-.02);sz=clamp(z,s.z0+.02,s.z1-.02);}const d=Math.hypot(x-sx,z-sz);if(d<bd){bd=d;bx=sx;bz=sz;}}if(bd<.5)_hq.set(bx,0,bz);}
+    far=Math.hypot(_hq.x-x,_hq.z-z);return sup(_hq.x,_hq.z);};
+  const inside=()=>obstacles.some(o=>o.type==='c'?Math.hypot(_hq.x-o.x,_hq.z-o.z)<o.r*.8:_hq.x>o.x0&&_hq.x<o.x1&&_hq.z>o.z0&&_hq.z<o.z1);
+  /* 先按现在的落脚高度算，那里确实是这个高度就用它；不是就从最接近的高度挨个试。第一遍不要“家具肚子里、墙那边”的点，都不行再放宽 */
+  const L=[HOLD.lv,...HOLD_LV().sort((a,b)=>Math.abs(a-HOLD.lv)-Math.abs(b-HOLD.lv))];
+  for(let k=0;k<2;k++)for(const h of L){let g=at(h);if(g===null)continue;if(Math.abs(g-h)<.45&&Math.abs(g-h)>1e-3&&h<.3){const g2=at(g);if(g2!==null&&Math.abs(g2-g)<.12)g=g2;else g=at(h);}
+    if(Math.abs(g-h)<.45&&(k||far<.5&&!(Math.abs(g)<.3&&inside()))){HOLD.lv=g;out.set(_hq.x,g,_hq.z);return true;}}
+  const g=at(HOLD.lv);if(g===null)return false;out.set(_hq.x,g,_hq.z);return true;}
 wrap.addEventListener('pointerdown',e=>{
   Sound.ensure();if(e.button!==0)return;
   setRay(e.clientX,e.clientY);
@@ -4238,16 +4266,16 @@ wrap.addEventListener('pointerdown',e=>{
     downInfo={x:e.clientX,y:e.clientY,pet:null,drag:false};return;}
   const p=pickPet();
   if(p&&(mode==='hand'||mode==='feed')&&!['jump','fall'].includes(p.state)){
-    e.stopPropagation();e.preventDefault();downInfo={x:e.clientX,y:e.clientY,pet:p,drag:false};try{wrap.setPointerCapture(e.pointerId);}catch(_){}return;}
-  if(!p&&(mode==='hand'||mode==='feed')){const dk=pickDuck();if(dk&&dk.st!=='fall'){e.stopPropagation();e.preventDefault();downInfo={x:e.clientX,y:e.clientY,pet:null,duck:dk,drag:false};try{wrap.setPointerCapture(e.pointerId);}catch(_){}return;}}
+    e.stopPropagation();e.preventDefault();downInfo={x:e.clientX,y:e.clientY,pet:p,at:pickAt.clone(),drag:false};try{wrap.setPointerCapture(e.pointerId);}catch(_){}return;}
+  if(!p&&(mode==='hand'||mode==='feed')){const dk=pickDuck();if(dk&&dk.st!=='fall'){e.stopPropagation();e.preventDefault();downInfo={x:e.clientX,y:e.clientY,pet:null,duck:dk,at:pickAt.clone(),drag:false};try{wrap.setPointerCapture(e.pointerId);}catch(_){}return;}}
   downInfo={x:e.clientX,y:e.clientY,pet:null,drag:false};
 },{capture:true});
 addEventListener('pointermove',e=>{
   ptr.x=e.clientX;ptr.y=e.clientY;ptr.in=e.target===renderer.domElement||e.target===wrap;ptrDirty=true;
   if(downInfo){if(Math.hypot(e.clientX-downInfo.x,e.clientY-downInfo.y)>6)downInfo.drag=true;
-    if(downInfo.pet&&downInfo.drag&&!holding&&mode==='hand'){holding=downInfo.pet;holding.grab();setHover(null);setCursor();}
+    if(downInfo.pet&&downInfo.drag&&!holding&&mode==='hand'){holding=downInfo.pet;holdStart(holding.pos,downInfo);holding.grab();setHover(null);setCursor();}
     if(downInfo.decor&&downInfo.drag&&!DECOR.drag&&DECOR.tool==='move'){DECOR.drag=downInfo.decor;decorSelect(DECOR.drag);setCursor();}
-    if(downInfo.duck&&downInfo.drag&&!holdingDuck&&mode==='hand'){holdingDuck=downInfo.duck;duckGrab(holdingDuck);hoverDuck=null;setCursor();}}
+    if(downInfo.duck&&downInfo.drag&&!holdingDuck&&mode==='hand'){holdingDuck=downInfo.duck;holdStart(holdingDuck.m.position,downInfo);holdingDuck.drag=null;duckGrab(holdingDuck);hoverDuck=null;setCursor();}}
 });
 wrap.addEventListener('pointerleave',()=>{ptr.in=false;ptrDirty=true;});
 addEventListener('pointerup',e=>{
@@ -4284,9 +4312,10 @@ function updatePointer(){
   if(!ptr.in&&!holding&&!holdingDuck){cursorFloor=null;setHover(null);return;}
   setRay(ptr.x,ptr.y);
   const fp=floorPoint();cursorFloor=fp&&inRoom(fp)?fp:null;
-  if(holding){const hp=V3();if(raycaster.ray.intersectPlane(holdPlane,hp)){// 能拖到屋里，也能拖到屋前/屋右的院子和湖里；屋后是恐龙林地，不让放
-    let x=clamp(hp.x,WALK.minX,YARD.x1-.5),z=clamp(hp.z,WALK.minZ,YARD.z1-.5);if(x<HOUSE.x1&&z<HOUSE.z1)z=Math.max(z,WALK.minZ);if(x>=HOUSE.x1)z=Math.max(z,YARD.z0+.5);dragPoint.set(x,HOLD_Y,z);}}
-  else if(holdingDuck){const hp=V3();if(raycaster.ray.intersectPlane(holdPlane,hp))holdingDuck.drag=duckDragTarget(hp);}
+  if(holding){// 能拖到屋里，也能拖到屋前/屋右的院子和湖里；屋后是恐龙林地，不让放
+    const n=performance.now(),dt=Math.min(.1,(n-HOLD.t)/1000);_dv.copy(dragPoint);
+    if(holdAt((x,z)=>petSup(holding,x,z),petClamp,dragPoint)&&dt>.002){const k=1-Math.exp(-dt*18);dragV.x+=(((dragPoint.x-_dv.x)/dt)-dragV.x)*k;dragV.z+=(((dragPoint.z-_dv.z)/dt)-dragV.z)*k;HOLD.t=n;}}
+  else if(holdingDuck){_dv.set(0,0,0);if(holdAt((x,z)=>lakeK(x,z)<1?WATER_Y-.015:GY+.08+SNOWL.at(x,z)*.75,duckClamp,_dv))holdingDuck.drag=V3(_dv.x,_dv.y+HOLD_UP,_dv.z);}
   else{const hp=(mode==='hand'||mode==='feed')?pickPet():null;setHover(hp);const hd=!hp&&(mode==='hand'||mode==='feed')?pickDuck():null;const hb=!hp&&!hd&&(mode==='hand'||mode==='feed')?bedAt(groundPoint()):null;if(hd!==hoverDuck||hb!==hoverBed){hoverDuck=hd;hoverBed=hb;setCursor();}}
 }
 
