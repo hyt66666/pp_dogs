@@ -1011,93 +1011,198 @@ function resizeRT(rt,w,h){if(rt.width===w&&rt.height===h)return;const d=rt.depth
 const POND_WAVES=[[.8,.6,1.7,.026,1.35],[-.55,.835,2.7,.017,1.8],[.25,-.97,4.3,.0095,2.4],[-.93,-.36,6.9,.005,3.2]];
 const WAVE={t:{value:0},amp:{value:1}};
 function waveH(x,z){let h=0;for(const [dx,dz,k,a,w] of POND_WAVES)h+=a*Math.sin((x*dx+z*dz)*k-w*WAVE.t.value);return h*WAVE.amp.value;}
-const WSIM={W:384,H:288,box:new THREE.Vector4(14,-8.4,23,17.25),q:[],acc:0,live:0,a:null,b:null,tex:{value:null},
-  init(){const S=WSIM,o={type:THREE.HalfFloatType,depthBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter};S.a=new THREE.WebGLRenderTarget(S.W,S.H,o);S.b=S.a.clone();
-    const m=S.mk=new THREE.DataTexture(new Uint8Array(S.W*S.H*4),S.W,S.H);S.refit(true);S.drops=Array.from({length:12},()=>new THREE.Vector4());
-    S.mat=new THREE.ShaderMaterial({uniforms:{tH:{value:null},tM:{value:m},uD:{value:S.drops},uN:{value:0},uB:{value:S.box},uPx:{value:new THREE.Vector2(1/S.W,1/S.H)}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader:`uniform sampler2D tH,tM;uniform vec4 uD[12],uB;uniform int uN;uniform vec2 uPx;varying vec2 vUv;
+const WSIM={W:384,H:288,C0:23/384,px:new THREE.Vector2(1/384,1/288),box:new THREE.Vector4(14,-8.4,23,17.25),q:[],acc:0,live:0,a:null,b:null,tex:{value:null},
+  init(){const S=WSIM,o={type:THREE.HalfFloatType,depthBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter};
+    S.mk={value:null};S.refit(true);S.drops=Array.from({length:12},()=>new THREE.Vector4());
+    S.mat=new THREE.ShaderMaterial({uniforms:{tH:{value:null},tM:S.mk,uD:{value:S.drops},uN:{value:0},uB:{value:S.box},uPx:{value:S.px},uC2:S.c2},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:`uniform sampler2D tH,tM;uniform vec4 uD[12],uB;uniform int uN;uniform float uC2;uniform vec2 uPx;varying vec2 vUv;
         float nb(vec2 o,float c){vec2 u=vUv+o*uPx;return texture2D(tM,u).x>.5?texture2D(tH,u).x:c;}/* 岸边：波撞上去原样弹回来 */
         void main(){if(texture2D(tM,vUv).x<.5){gl_FragColor=vec4(0.);return;}
           vec2 c=texture2D(tH,vUv).xy;float lap=nb(vec2(1,0),c.x)+nb(vec2(-1,0),c.x)+nb(vec2(0,1),c.x)+nb(vec2(0,-1),c.x)-4.*c.x;
-          float v=(c.y+lap*.17)*.9955,h=(c.x+v)*.9992;vec2 p=uB.xy+vUv*uB.zw;
+          float v=(c.y+lap*uC2)*.9955,h=(c.x+v)*.9992;vec2 p=uB.xy+vUv*uB.zw;
           for(int i=0;i<12;i++){if(i>=uN)break;vec2 q=p-uD[i].xy;float e=dot(q,q)/(uD[i].w*uD[i].w);h-=uD[i].z*(1.-e)*exp(-e);}
           gl_FragColor=vec4(clamp(h,-.22,.22),clamp(v,-.2,.2),0.,1.);}`,depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false});
-    S.sc=new THREE.Scene();S.q2=new THREE.Mesh(new THREE.PlaneGeometry(2,2),S.mat);S.q2.frustumCulled=false;S.sc.add(S.q2);S.cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+    S.sc=new THREE.Scene();S.q2=new THREE.Mesh(new THREE.PlaneGeometry(2,2),S.mat);S.q2.frustumCulled=false;S.sc.add(S.q2);S.cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);S.a=new THREE.WebGLRenderTarget(S.W,S.H,o);S.b=S.a.clone();
     const old=renderer.getRenderTarget();for(const t of [S.a,S.b]){renderer.setRenderTarget(t);renderer.clear();}renderer.setRenderTarget(old);S.tex.value=S.a.texture;},
-  /* 湖换了形状：范围重新框住整片水（默认够大就不动），再重画“哪里是水” */
-  refit(first){const S=WSIM;if(!S.mk)return;let x0=14,x1=37,z0=-8.4,z1=8.85;for(let i=0;i<96;i++){const [x,z]=POND.at(i/96*Math.PI*2,1.06);x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
-    const c=Math.max((x1-x0)/S.W,(z1-z0)/S.H),w=c*S.W,h=c*S.H;S.box.set((x0+x1-w)/2,(z0+z1-h)/2,w,h);const d=S.mk.image.data;for(let j=0;j<S.H;j++)for(let i=0;i<S.W;i++)d[(j*S.W+i)*4]=lakeK(S.box.x+(i+.5)*c,S.box.y+(j+.5)*c)<1.01?255:0;S.mk.needsUpdate=true;
+  /* 水面换了形状：范围重新框住所有的水，再重画“哪里是水”。格子尽量保持 6 厘米；水域摊得很开时格子变大，波速系数跟着改，波看起来一样快 */
+  c2:{value:.17},
+  refit(first){const S=WSIM;if(!S.mk)return;let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;const O=POND;for(let j=0,k=0;j<O.NZ;j++)for(let i=0;i<O.NX;i++,k++)if(O.K[k]<1.03){const x=O.X0+i*O.D,z=O.Z0+j*O.D;if(x<x0)x0=x;if(x>x1)x1=x;if(z<z0)z0=z;if(z>z1)z1=z;}
+    x0-=.4;x1+=.4;z0-=.4;z1+=.4;const M=QUALITY.level==='low'?512:768,c=Math.max(S.C0,(x1-x0)/M,(z1-z0)/M),W=Math.ceil((x1-x0)/c),H=Math.ceil((z1-z0)/c),w=c*W,h=c*H;S.box.set((x0+x1-w)/2,(z0+z1-h)/2,w,h);S.c2.value=.17*(S.C0/c)**2;S.cell=c;
+    const re=W!==S.W||H!==S.H||!S.mk.value;if(re){S.W=W;S.H=H;S.px.set(1/W,1/H);if(S.mk.value)S.mk.value.dispose();S.mk.value=new THREE.DataTexture(new Uint8Array(W*H*4),W,H);if(S.a){S.a.setSize(W,H);S.b.setSize(W,H);}}
+    const d=S.mk.value.image.data;for(let j=0;j<H;j++)for(let i=0;i<W;i++)d[(j*W+i)*4]=lakeK(S.box.x+(i+.5)*c,S.box.y+(j+.5)*c)<1.01?255:0;S.mk.value.needsUpdate=true;
     if(!first&&S.a){const old=renderer.getRenderTarget();for(const t of [S.a,S.b]){renderer.setRenderTarget(t);renderer.clear();}renderer.setRenderTarget(old);S.q.length=0;}},
-  drop(x,z,a,r){if(WSIM.q.length<120)WSIM.q.push([x,z,a,r]);WSIM.live=14;},
+  drop(x,z,a,r){if(WSIM.q.length<120)WSIM.q.push([x,z,a,Math.max(r,(WSIM.cell||0)*1.5)]);WSIM.live=14;},
   step(dt){const S=WSIM;if(!OUT.pond)return;if(!S.a)S.init();if(S.live<=0)return;S.live-=dt;S.acc=Math.min(S.acc+dt,4/60);if(S.acc<1/60)return;
     const old=renderer.getRenderTarget(),au=renderer.shadowMap.autoUpdate,nu=renderer.shadowMap.needsUpdate;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
     while(S.acc>=1/60){S.acc-=1/60;const n=Math.min(12,S.q.length);for(let i=0;i<n;i++)S.drops[i].fromArray(S.q[i]);S.q.splice(0,n);const U=S.mat.uniforms;U.uN.value=n;U.tH.value=S.a.texture;renderer.setRenderTarget(S.b);renderer.render(S.sc,S.cam);[S.a,S.b]=[S.b,S.a];}
     S.tex.value=S.a.texture;renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=au;renderer.shadowMap.needsUpdate=nu;}};
-const WAVE_GLSL=`uniform float uWT,uWA;uniform sampler2D tSim;uniform vec4 uSB;
+const WAVE_GLSL=`uniform float uWT,uWA;uniform sampler2D tSim;uniform vec4 uSB;uniform vec2 uSP;
 vec3 pondWave(vec2 p){vec3 o=vec3(0.);${POND_WAVES.map(([x,z,k,a,w])=>`{float f=dot(p,vec2(${x.toFixed(3)},${z.toFixed(3)}))*${k.toFixed(3)}-uWT*${w.toFixed(3)};o+=${a.toFixed(4)}*vec3(sin(f),vec2(${x.toFixed(3)},${z.toFixed(3)})*${k.toFixed(3)}*cos(f));}`).join('')}return o*uWA;}
 float simH(vec2 p){return texture2D(tSim,(p-uSB.xy)/uSB.zw).x;}
 `;
-const WAVE_U={uWT:WAVE.t,uWA:WAVE.amp,tSim:WSIM.tex,uSB:{value:WSIM.box}};
+const WAVE_U={uWT:WAVE.t,uWA:WAVE.amp,tSim:WSIM.tex,uSB:{value:WSIM.box},uSP:{value:WSIM.px}};
 /* 湖底高度（相对 GY），k = 归一化半径 */
 /* 岸边一圈浅滩，过了 .85 往里坡一下子陡下去，湖心 3 米出头 */
 const BED=[[0,-3.2],[.3,-3.05],[.5,-2.65],[.65,-2.05],[.78,-1.3],[.88,-.7],[.95,-.31],[1,-.115],[1.03,-.035],[1.05,-.006],[1.07,-.006]];
-/* ---------- 湖的形状（可以挖、可以填） ----------
-   POND.tab：从湖心往外 128 个方向，每个方向岸线有多远（1 ≈ 默认半径 PR）。所有跟湖有关的位置都用 (a 方向, k) 表示：
-   k≤1 在水里，按比例伸缩；k>1 在岸上，岸的宽窄不随湖变大变小。改完 tab 调 apply()：网格按 (a,k) 重算，石头、芦苇、荷叶、栈桥这些整件跟着岸线平移 */
-const POND=(()=>{const N=128,T=Math.PI*2,MIN=.42,MAX=1.95,C=V3(25.5,0,1.2),PR=[9,6.6],def=new Float32Array(N),tab=new Float32Array(N),lim=new Float32Array(N);
-  for(let i=0;i<N;i++){const a=i/N*T;def[i]=1+.11*Math.sin(2*a+1.3)+.07*Math.sin(3*a+.4)+.04*Math.sin(5*a+2.1);}tab.set(def);
-  const R=a=>{let u=a/T*N;const n=Math.floor(u),f=u-n,i=((n%N)+N)%N,p=tab[(i+N-1)%N],q=tab[i],s=tab[(i+1)%N],t=tab[(i+2)%N];return q+.5*f*(s-p+f*(2*p-5*q+4*s-t+f*(3*(q-s)+t-p)));};
-  const rho=(a,k)=>k<=1?R(a)*k:R(a)+k-1;
-  const at=(a,k)=>{const q=rho(a,k);return [C.x+Math.cos(a)*PR[0]*q,C.z+Math.sin(a)*PR[1]*q];};
-  const rings=[],anc=[],tex=new THREE.DataTexture(new Float32Array(tab),N,1,THREE.RedFormat,THREE.FloatType);tex.wrapS=THREE.RepeatWrapping;tex.needsUpdate=true;
-  const P={N,C,PR,tab,def,lim,R,rho,at,tex,on:false,B:1.7,seen:'',wp:null,custom:false,
-    /* 一圈圈的网格：每排 seg+1 个点，W(排,方向) = k；s = 第二个轴的正负（平放的网格先画在 XY 里，要反过来） */
-    ring(g,seg,rows,W,ax=2,s=1,cx=0,cy=0){const w=new Float32Array(rows*(seg+1));for(let j=0;j<rows;j++)for(let i=0;i<=seg;i++)w[j*(seg+1)+i]=W(j,i/seg*T);const o={g,seg,rows,w,ax,s,cx,cy};rings.push(o);P.ringSet(o);return g;},
-    ringSet(o){const A=o.g.attributes.position,p=A.array,n=o.seg+1;for(let i=0;i<n;i++){const a=i/o.seg*T,q=R(a),x=Math.cos(a)*PR[0],z=Math.sin(a)*PR[1]*o.s;for(let j=0;j<o.rows;j++){const v=j*n+i,w=o.w[v],r=w<=1?q*w:q+w-1;p[v*3]=o.cx+x*r;p[v*3+o.ax]=o.cy+z*r;}}A.needsUpdate=true;},
-    /* 登记跟着岸线走的东西：合并过的网格按段记，单个的、实例化的各自记 */
+/* ---------- 水面图（可以挖、可以填，几个池塘、几个小岛都行） ----------
+   整个院子一张 .25 米一格的图：phi = 离岸线多远（水里是负的），K = 1+phi/7.8：0 附近是湖心，1 是岸线，往岸上越来越大。
+   水深、沙滩、积雪、宠物能走到哪、鸭子能游到哪，全部只看 K：JS 用 lakeK(x,z)，着色器用 POND.glsl 里的 lkAt(p)。
+   只有 φ 的正负和岸线两边那一圈的值是“真的”，别处由 redist() 从岸线往外推出来；存档也只存这一圈 */
+const POND=(()=>{const T=Math.PI*2,C=V3(25.5,0,1.2),PR=[9,6.6],S=7.8,X0=-12,Z0=-17,D=.25,NX=229,NZ=173,NN=NX*NZ,FAR=9,AA='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',ALL=[0,NX-1,0,NZ-1];
+  const phi=new Float32Array(NN),K=new Float32Array(NN),K0=new Float32Array(NN),lim=new Float32Array(NN),frz=new Uint8Array(NN),tch=new Uint8Array(NN),wc=new Int16Array(NN),bak=new Float32Array(NN),hf=new Uint16Array(NN),phi0=new Float32Array(NN);
+  /* 默认的湖：从湖心往外 128 个方向，每个方向岸线有多远。只在搭默认布景（at）和读旧存档时用 */
+  const starR=tab=>a=>{const N=tab.length;let u=a/T*N;const n=Math.floor(u),f=u-n,i=((n%N)+N)%N,p=tab[(i+N-1)%N],q=tab[i],s=tab[(i+1)%N],t=tab[(i+2)%N];return q+.5*f*(s-p+f*(2*p-5*q+4*s-t+f*(3*(q-s)+t-p)));};
+  const dt0=Float32Array.from({length:128},(_,i)=>{const a=i/128*T;return 1+.11*Math.sin(2*a+1.3)+.07*Math.sin(3*a+.4)+.04*Math.sin(5*a+2.1);}),R=starR(dt0);
+  const at=(a,k)=>{const r=R(a),q=k<=1?r*k:r+k-1;return [C.x+Math.cos(a)*PR[0]*q,C.z+Math.sin(a)*PR[1]*q];};
+  const fromStar=tab=>{const r=starR(tab),M=900;phi.fill(FAR);let px,pz;for(let m=0;m<=M;m++){const a=m/M*T,q=r(a),x=C.x+Math.cos(a)*PR[0]*q,z=C.z+Math.sin(a)*PR[1]*q;
+      if(m){const ex=x-px,ez=z-pz,l=ex*ex+ez*ez||1,i0=Math.max(0,Math.floor((Math.min(x,px)-.7-X0)/D)),i1=Math.min(NX-1,Math.ceil((Math.max(x,px)+.7-X0)/D)),j0=Math.max(0,Math.floor((Math.min(z,pz)-.7-Z0)/D)),j1=Math.min(NZ-1,Math.ceil((Math.max(z,pz)+.7-Z0)/D));
+        for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const gx=X0+i*D-px,gz=Z0+j*D-pz,t=clamp((gx*ex+gz*ez)/l,0,1),d=Math.hypot(gx-ex*t,gz-ez*t),k=j*NX+i;if(d<phi[k])phi[k]=d;}}px=x;pz=z;}
+    for(let j=0,k=0;j<NZ;j++)for(let i=0;i<NX;i++,k++){const dx=(X0+i*D-C.x)/PR[0],dz=(Z0+j*D-C.z)/PR[1],q=Math.hypot(dx,dz);if(q<2.3&&q<r(Math.atan2(dz,dx)))phi[k]=-Math.max(phi[k],1e-3);}};
+  /* 岸线两边那一圈不动，其余的距离从它往外扫出来 */
+  const redist=(b,n=1)=>{const [i0,i1,j0,j1]=b;
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*NX+i,s=phi[k]<0;frz[k]=(i>0&&phi[k-1]<0!==s)||(i<NX-1&&phi[k+1]<0!==s)||(j>0&&phi[k-NX]<0!==s)||(j<NZ-1&&phi[k+NX]<0!==s)?1:0;}
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*NX+i;if(!frz[k])phi[k]=phi[k]<0?-FAR:FAR;}
+    for(let q=0;q<n*4;q++){const iu=q&1,ju=q&2;for(let jj=j0;jj<=j1;jj++){const j=ju?j1+j0-jj:jj;for(let ii=i0;ii<=i1;ii++){const i=iu?i1+i0-ii:ii,k=j*NX+i;if(frz[k])continue;const v=phi[k],o=Math.abs(v),
+        a=Math.min(i>0?Math.abs(phi[k-1]):FAR,i<NX-1?Math.abs(phi[k+1]):FAR),c=Math.min(j>0?Math.abs(phi[k-NX]):FAR,j<NZ-1?Math.abs(phi[k+NX]):FAR),e=a-c,d=Math.abs(e)>=D?Math.min(a,c)+D:(a+c+Math.sqrt(2*D*D-e*e))/2;
+        if(d<o)phi[k]=v<0?-d:d;}}}};
+  const toK=b=>{const [i0,i1,j0,j1]=b;for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*NX+i;K[k]=Math.max(0,1+phi[k]/S);}
+    /* 离岸远的地方抹平：不然湖底中间会有一道道折痕 */
+    const a0=Math.max(1,i0),a1=Math.min(NX-2,i1),b0=Math.max(1,j0),b1=Math.min(NZ-2,j1);for(let q=0;q<8;q++)for(let jj=b0;jj<=b1;jj++){const j=q&2?b1+b0-jj:jj;for(let ii=a0;ii<=a1;ii++){const i=q&1?a1+a0-ii:ii,k=j*NX+i,v=K[k];if(v<.93)K[k]=v+((K[k-1]+K[k+1]+K[k-NX]+K[k+NX])*.25-v)*.8*Math.min(1,(.93-v)/.1);}}};
+  const ks=(x,z)=>{let u=(x-X0)/D,v=(z-Z0)/D,o=0;if(u<0){o-=u;u=0;}else if(u>NX-1.001){o+=u-NX+1.001;u=NX-1.001;}if(v<0){o-=v;v=0;}else if(v>NZ-1.001){o+=v-NZ+1.001;v=NZ-1.001;}const i=u|0,j=v|0,a=u-i,b=v-j,k=j*NX+i;return (K[k]*(1-a)+K[k+1]*a)*(1-b)+(K[k+NX]*(1-a)+K[k+NX+1]*a)*b+o*D/S;};
+  /* 顺着坡往岸上 / 水里走，直到 K=k；到不了就停在最接近的地方。返回 [x,z,实际的 K] */
+  const proj=(x,z,k)=>{let c=ks(x,z);for(let n=0;n<40;n++){const e=k-c,ae=Math.abs(e);if(ae<.002)break;const q=.2,gx=ks(x+q,z)-ks(x-q,z),gz=ks(x,z+q)-ks(x,z-q),l=Math.hypot(gx,gz);let ok=false;
+      if(l>1e-4){let st=Math.min(ae*S,1.2)*Math.sign(e)/l;for(let t=0;t<4;t++){const nx=x+gx*st,nz=z+gz*st,nk=ks(nx,nz);if(Math.abs(k-nk)<ae-1e-4){x=nx;z=nz;c=nk;ok=true;break;}st*=.5;}}
+      if(!ok){let bk=ae-1e-3,bx,bz;for(let t=0;t<12;t++){const nx=x+Math.cos(t*.5236)*.6,nz=z+Math.sin(t*.5236)*.6,nk=Math.abs(k-ks(nx,nz));if(nk<bk){bk=nk;bx=nx;bz=nz;}}if(bx==null)break;x=bx;z=bz;c=ks(x,z);}}
+    return [x,z,c];};
+  const tex=new THREE.DataTexture(hf,NX,NZ,THREE.RedFormat,THREE.HalfFloatType);tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.unpackAlignment=1;
+  const anc=[];let geoW=null,geoB=null,cand=null;
+  const P={C,PR,S,D,NX,NZ,X0,Z0,phi,K,K0,lim,at,ks,proj,tex,on:false,B:2.2,seen:'p0',custom:false,ver:0,comps:[],rim:[],outline:[],isles:[],wet:[],big:null,
+    u:{uLK:{value:tex}},glsl:`uniform sampler2D uLK;float lkAt(vec2 p){return texture2D(uLK,(p-vec2(${(X0-D/2).toFixed(4)},${(Z0-D/2).toFixed(4)}))/vec2(${(NX*D).toFixed(4)},${(NZ*D).toFixed(4)})).r;}\n`,
+    k0:(x,z)=>{const i=clamp(Math.round((x-X0)/D),0,NX-1),j=clamp(Math.round((z-Z0)/D),0,NZ-1);return K0[j*NX+i];},
+    /* 水面和湖底：一张大网格，只画有水的格子 */
+    waterGeo(){const p=new Float32Array(NN*3),n=new Float32Array(NN*3);for(let j=0,k=0;j<NZ;j++)for(let i=0;i<NX;i++,k++){p[k*3]=X0+i*D-C.x;p[k*3+1]=C.z-Z0-j*D;n[k*3+2]=1;}
+      const g=geoW=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('normal',new THREE.BufferAttribute(n,3));g.setAttribute('aK',new THREE.BufferAttribute(K,1));g.setIndex(new THREE.BufferAttribute(new Uint16Array((NX-1)*(NZ-1)*6),1));P.index(g,1.045);return g;},
+    bedGeo(){const g=geoB=new THREE.BufferGeometry();for(const a of ['position','normal'])g.setAttribute(a,new THREE.BufferAttribute(new Float32Array(NN*3),3));g.setIndex(new THREE.BufferAttribute(new Uint16Array((NX-1)*(NZ-1)*6),1));P.index(g,1.1);P.bedSet(ALL);return g;},
+    index(g,m){const I=g.index.array;let n=0;for(let j=0;j<NZ-1;j++)for(let i=0;i<NX-1;i++){const a=j*NX+i,b=a+NX;if(K[a]<m||K[a+1]<m||K[b]<m||K[b+1]<m){I[n++]=a;I[n++]=b;I[n++]=a+1;I[n++]=a+1;I[n++]=b;I[n++]=b+1;}}g.setDrawRange(0,n);g.index.needsUpdate=true;},
+    bedSet(b){const p=geoB.attributes.position.array,m=geoB.attributes.normal.array,WL=1.0094;
+      const Y=k=>{const v=K[k];if(v>1.049)return -.006;let y=bedY(v);if(v<.93){const x=X0+(k%NX)*D,z=Z0+((k/NX)|0)*D,e=(1-v)*Math.min(1,(.93-v)*8);y+=(Math.sin(x*1.7+z*.6)*Math.sin(z*1.3-x*.4)*.16+Math.sin(x*.9-z*2.6+1)*.05)*e;}return y;};
+      const i0=Math.max(1,b[0]),i1=Math.min(NX-2,b[1]),j0=Math.max(1,b[2]),j1=Math.min(NZ-2,b[3]);
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*NX+i,v=K[k],o=k*3;if(v>1.3)continue;let x=X0+i*D-C.x,z=Z0+j*D-C.z,y=Y(k);
+        const gx=(K[k+1]-K[k-1])*.5,gz=(K[k+NX]-K[k-NX])*.5,l=gx*gx+gz*gz,e=WL-v;
+        /* 水边那一圈顶点挪到水线上：岸线是一条顺滑的线，不是一格一格的锯齿 */
+        if(Math.abs(e)*S<D*.52&&l>1e-6){const s=clamp(e/l,-6,6),mx=clamp(gx*s,-.52,.52)*D,mz=clamp(gz*s,-.52,.52)*D;x+=mx;z+=mz;y=bedY(WL);}
+        p[o]=x;p[o+1]=y;p[o+2]=z;const nx=(Y(k-1)-Y(k+1))/(2*D),nz=(Y(k-NX)-Y(k+NX))/(2*D),q=1/Math.hypot(nx,1,nz);m[o]=nx*q;m[o+1]=q;m[o+2]=nz*q;}
+      geoB.attributes.position.needsUpdate=geoB.attributes.normal.needsUpdate=true;},
+    push(b){for(let j=b[2];j<=b[3];j++)for(let k=j*NX+b[0],e=j*NX+b[1];k<=e;k++)hf[k]=THREE.DataUtils.toHalfFloat(K[k]);tex.needsUpdate=true;},
+    /* 数一数：有几片水、几个岛，岸边哪儿能下水上岸 */
+    label(){wc.fill(0);const st=[];P.comps=[null];P.wet=[];
+      for(let s=0;s<NN;s++){if(wc[s]||K[s]>=.905)continue;const id=P.comps.length,c={id,nodes:[],dk:9,x:0,z:0};P.comps.push(c);wc[s]=id;st.push(s);while(st.length){const k=st.pop();c.nodes.push(k);P.wet.push(k);if(K[k]<c.dk){c.dk=K[k];c.x=X0+(k%NX)*D;c.z=Z0+((k/NX)|0)*D;}for(const q of [k-1,k+1,k-NX,k+NX])if(q>=0&&q<NN&&!wc[q]&&K[q]<.905){wc[q]=id;st.push(q);}}
+        c.area=c.nodes.length*D*D;if(P.comp(C.x,C.z)===c&&ks(C.x,C.z)<c.dk+.12){c.x=C.x;c.z=C.z;}}
+      P.big=P.comps.reduce((a,c)=>c&&(!a||c.area>a.area)?c:a,null);
+      P.rim=[];P.outline=[];const cell=new Set();for(let j=1;j<NZ-1;j++)for(let i=1;i<NX-1;i++){const k=j*NX+i,v=K[k];if(v>=1&&v<1.05)P.outline.push(X0+i*D,Z0+j*D);if(v<1.23||v>1.3)continue;const x=X0+i*D,z=Z0+j*D,h=Math.floor(x/1.1)*1000+Math.floor(z/1.1);if(cell.has(h))continue;const w=proj(x,z,.86),c=P.comp(w[0],w[1]);if(!c||w[2]>.93)continue;cell.add(h);P.rim.push({x,z,c,wx:w[0],wz:w[1]});}
+      {const n=P.outline.length/2,s=Math.ceil(n/140);if(s>1)P.outline=P.outline.filter((_,i)=>((i>>1)%s)===0);}
+      /* 岛：四面是水的地 */
+      P.isles=[];const sn=new Uint8Array(NN);for(let s=0;s<NN;s++){if(sn[s]||phi[s]<0)continue;let edge=false,n=0,bk=0,b=0;sn[s]=1;st.push(s);while(st.length){const k=st.pop(),i=k%NX;n++;if(K[k]>bk){bk=K[k];b=k;}if(!i||i===NX-1||k<NX||k>=NN-NX)edge=true;for(const q of [i?k-1:-1,i<NX-1?k+1:-1,k-NX,k+NX])if(q>=0&&q<NN&&!sn[q]&&phi[q]>=0){sn[q]=1;st.push(q);}}if(!edge)P.isles.push({x:X0+(b%NX)*D,z:Z0+((b/NX)|0)*D,k:bk,area:n*D*D});}},
+    /* 这一点属于哪片水；在岸边浅处就往深处找一点 */
+    comp(x,z){const f=(x,z)=>{const i=Math.round((x-X0)/D),j=Math.round((z-Z0)/D);return i<0||j<0||i>=NX||j>=NZ?0:wc[j*NX+i];};let c=f(x,z);if(!c&&ks(x,z)<1.06){const q=proj(x,z,.88);c=f(q[0],q[1]);}return c?P.comps[c]:null;},
+    node:k=>V3(X0+(k%NX)*D,0,Z0+((k/NX)|0)*D),
+    /* 岸线一圈圈的折线，画足迹图用 */
+    loops(){const E=new Map(),pt=(a,b)=>{const t=phi[a]/(phi[a]-phi[b]);return [X0+D*((a%NX)+((b%NX)-(a%NX))*t),Z0+D*(((a/NX)|0)+(((b/NX)|0)-((a/NX)|0))*t)];},key=(a,b)=>a<b?a*NN+b:b*NN+a,V=new Map();
+      const add=(a,b,c,d)=>{const p=key(a,b),q=key(c,d);if(!V.has(p))V.set(p,pt(a,b));if(!V.has(q))V.set(q,pt(c,d));for(const [u,v] of [[p,q],[q,p]]){if(!E.has(u))E.set(u,[]);E.get(u).push(v);}};
+      for(let j=0;j<NZ-1;j++)for(let i=0;i<NX-1;i++){const a=j*NX+i;for(const [u,v,w] of [[a,a+NX,a+1],[a+1,a+NX,a+NX+1]]){const s=[u,v,w].map(k=>phi[k]<0);if(s[0]===s[1]&&s[1]===s[2])continue;const o=s[0]===s[1]?[w,u,v]:s[0]===s[2]?[v,u,w]:[u,v,w];add(o[0],o[1],o[0],o[2]);}}
+      const L=[],sn=new Set();for(const s of E.keys()){if(sn.has(s))continue;const l=[];let k=s;while(k!=null&&!sn.has(k)){sn.add(k);l.push(V.get(k));k=E.get(k).find(q=>!sn.has(q));}if(l.length>5)L.push(l);}return L;},
+    /* 登记岸边、水里的东西：默认布景里的每一样记住原来的位置；另外撒一批“候补”，新挖出来的岸边、岛边、水里才会长出来 */
     collect(){scene.updateMatrixWorld(true);scene.traverse(o=>{const U=o.userData;
-        if(U.ancR){const b=o.geometry.attributes.position;anc.push({o,b:b.array.slice(),l:U.ancR.map(([v,n,a,k])=>({v,n,a,k,p:at(a,k)})),t:0});}
-        else if(U.ancI){const n=o.count,l=[],b=o.instanceMatrix.array.slice(0,n*16);for(let i=0;i<n;i++){const x=b[i*16+12],z=b[i*16+14];if(U.ancI!==true&&!U.ancI[i])continue;const a=lakeAngle(x,z),k=lakeK(x,z);l.push({v:i,a,k,p:at(a,k)});}anc.push({o,b,l,t:1});}
-        else if(U.anc&&o.isMesh)anc.push({o,b:o.position.clone(),a:U.anc[0],k:U.anc[1],p:at(...U.anc),q:o.parent.getWorldQuaternion(new THREE.Quaternion()).invert(),t:2});});
-      for(const o of [...OUT.pads,...OUT.reedTips,...OUT.obst.filter(o=>o.pier)]){const a=o.pier?o.pier[0]:lakeAngle(o.x,o.z),k=o.pier?o.pier[1]:lakeK(o.x,o.z);anc.push({o,b:{x:o.x,z:o.z},a,k,p:at(a,k),t:3});}},
-    /* 形状变了：把网格和岸边的东西挪到新位置。fin = 一笔画完，顺便把慢的（雪、波纹范围）也更新 */
-    apply(fin){for(const o of rings)P.ringSet(o);OUT.groundUV();if(OUT.bed)OUT.bed.geometry.computeVertexNormals();
+        if(U.ancR){const b=o.geometry.attributes.position;anc.push({o,b:b.array.slice(),l:U.ancR.map(([v,n,x,z,q])=>({v,n,x,z,q,k:ks(x,z)})),t:0});}
+        else if(U.ancI){const n=o.count,l=[],b=o.instanceMatrix.array.slice(0,n*16);for(let i=0;i<n;i++){if(U.ancI!==true&&!U.ancI[i])continue;const x=b[i*16+12],z=b[i*16+14];l.push({v:i,x,z,k:ks(x,z)});}anc.push({o,b,l,t:1,bed:U.bed});}
+        else if(U.anc&&o.isMesh)anc.push({o,b:o.position.clone(),x:U.anc[0],z:U.anc[1],pr:U.anc[2],k:ks(U.anc[0],U.anc[1]),q:o.parent.getWorldQuaternion(new THREE.Quaternion()).invert(),t:2});});
+      P.pads=OUT.pads.slice();P.tips=OUT.reedTips.slice();for(const o of [...P.pads,...P.tips,...OUT.obst.filter(o=>o.pier)])anc.push({o,x:o.x,z:o.z,r:o.r,pr:!!o.pier,k:ks(o.x,o.z),t:3});
+      P.grow=pondGrow();},
+    /* 栈桥只顺着自己的方向进退；没水可搭就收起来 */
+    pierAt(){const A=OUT.pierAx;if(!A)return null;const ok=s=>{const a=ks(A.x+A.dx*s,A.z+A.dz*s),b=ks(A.x+A.dx*(s+A.L),A.z+A.dz*(s+A.L));return a>1.07&&a<1.26&&b<.92&&ks(A.x+A.dx*(s+A.L*.6),A.z+A.dz*(s+A.L*.6))<1;};for(let i=0;i<=44;i++)for(const q of i?[1,-1]:[1])if(ok(i*.1*q))return [A.dx*i*.1*q,A.dz*i*.1*q];return null;},
+    /* 这样东西现在该挪多少；返回 null 就是没地方放，先收起来 */
+    shift(e,pier){if(e.q||e.pr)return pier;const c=ks(e.x,e.z);if(e.k<.9){if(c<Math.max(e.k+.03,.89))return P.O;const q=proj(e.x,e.z,.84),d=Math.hypot(q[0]-e.x,q[1]-e.z);return q[2]<.88&&d<2.6?[q[0]-e.x,q[1]-e.z]:null;}
+      if(Math.abs(c-e.k)<.012)return P.O;const q=proj(e.x,e.z,e.k),d=Math.hypot(q[0]-e.x,q[1]-e.z);return Math.abs(q[2]-e.k)<.02&&d<3?[q[0]-e.x,q[1]-e.z]:null;},O:[0,0],
+    follow(fin){const pier=P.pierAt();P.pierS=pier;
       for(const e of anc){
-        if(e.t===0){const A=e.o.geometry.attributes.position,p=A.array,b=e.b;for(const s of e.l){const q=at(s.a,s.k),dx=q[0]-s.p[0],dz=q[1]-s.p[1];for(let v=s.v*3,m=(s.v+s.n)*3;v<m;v+=3){p[v]=b[v]+dx;p[v+2]=b[v+2]+dz;}}A.needsUpdate=true;if(fin)e.o.geometry.computeBoundingSphere();}
-        else if(e.t===1){const p=e.o.instanceMatrix.array,b=e.b;for(const s of e.l){const q=at(s.a,s.k),v=s.v*16;p[v+12]=b[v+12]+q[0]-s.p[0];p[v+14]=b[v+14]+q[1]-s.p[1];}e.o.instanceMatrix.needsUpdate=true;if(fin&&e.o.frustumCulled)e.o.computeBoundingSphere();}
-        else{const q=at(e.a,e.k),dx=q[0]-e.p[0],dz=q[1]-e.p[1];
-          if(e.t===2){e.o.position.set(dx,0,dz).applyQuaternion(e.q).add(e.b);e.o.updateMatrix();e.o.matrixWorldNeedsUpdate=true;}
-          else{const x=e.b.x+dx,z=e.b.z+dz;if(typeof WILD!=='undefined')for(const f of WILD.frogs||[])if(f.pad===e.o){const q=f.st==='hop'||f.st==='rise'?f.hop.b:f.st==='dive'||f.st==='under'?null:f.g.position;if(q){q.x+=x-e.o.x;q.z+=z-e.o.z;}}e.o.x=x;e.o.z=z;}}}
-      P.grass();tex.image.data.set(tab);tex.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
-      if(fin){P.custom=tab.some((v,i)=>Math.abs(v-def[i])>.01);P.wp=P.custom?Array.from({length:12},(_,i)=>{const q=at(i/12*T,1.36);return V3(q[0],GY,q[1]);}):null;SNOWL.remask();WSIM.refit();P.settle();}},
+        if(e.t===0){const A=e.o.geometry.attributes.position,p=A.array,b=e.b;let ch=false;for(const s of e.l){const q=P.shift(s,pier),h=q?0:-40,dx=q?q[0]:0,dz=q?q[1]:0;if(s.dx===dx&&s.dz===dz&&s.h===h)continue;s.dx=dx;s.dz=dz;s.h=h;ch=true;for(let v=s.v*3,m=(s.v+s.n)*3;v<m;v+=3){p[v]=b[v]+dx;p[v+1]=b[v+1]+h;p[v+2]=b[v+2]+dz;}}if(ch){A.needsUpdate=true;e.ch=1;}if(fin&&e.ch){e.ch=0;e.o.geometry.computeBoundingSphere();}}
+        else if(e.t===1){const p=e.o.instanceMatrix.array,b=e.b;for(const s of e.l){const v=s.v*16;let q,y=b[v+13],sy=1;
+            if(e.bed){const c=ks(s.x,s.z);q=c<(e.bed==='weed'?.93:1.03)?P.O:null;y+=bedY(c)-bedY(s.k);if(e.bed==='weed'&&q){const h=b[v+5];sy=Math.max(.1,Math.min(1,(-bedY(c)-.2)/Math.max(h,.01)));}}else q=P.shift(s,pier);
+            if(q)for(let j=0;j<12;j++)p[v+j]=b[v+j];else for(let j=0;j<12;j++)p[v+j]=0;if(q){p[v+12]=b[v+12]+q[0];p[v+13]=y;p[v+14]=b[v+14]+q[1];if(sy<1)for(let j=4;j<7;j++)p[v+j]*=sy;}}e.o.instanceMatrix.needsUpdate=true;if(fin&&e.o.frustumCulled)e.o.computeBoundingSphere();}
+        else{const q=P.shift(e,pier),dx=q?q[0]:0,dz=q?q[1]:0;
+          if(e.t===2){e.o.visible=!!q;e.o.position.set(dx,0,dz).applyQuaternion(e.q).add(e.b);e.o.updateMatrix();e.o.matrixWorldNeedsUpdate=true;}
+          else{const x=e.x+dx,z=e.z+dz;if(e.pr){e.o.x=q?x:1e4;e.o.z=z;}else{if(typeof WILD!=='undefined')for(const f of WILD.frogs||[])if(f.pad===e.o){const v=f.st==='hop'||f.st==='rise'?f.hop.b:f.st==='dive'||f.st==='under'?null:f.g.position;if(v){v.x+=x-e.o.x;v.z+=z-e.o.z;}}e.o.x=x;e.o.z=z;}e.o.off=!q;}}}
+      P.grow&&P.grow();OUT.pads=[...P.pads.filter(o=>!o.off),...(P.newPads||[])];OUT.reedTips=[...P.tips.filter(o=>!o.off),...(P.newTips||[])];},
+    /* 图变了（b = 变了的那一块，不给就是整张）：网格、贴图、岸边的东西跟上。fin = 一笔画完，顺便把慢的（水域、雪、波纹范围、动物归位）也更新 */
+    apply(fin,b=ALL){redist(b,fin?2:1);toK(b);P.ver++;if(!geoW)return;geoW.attributes.aK.needsUpdate=true;P.index(geoW,1.045);P.index(geoB,1.1);P.bedSet(b);P.push(b);P.follow(fin);P.grass();renderer.shadowMap.needsUpdate=true;
+      if(fin){P.label();SNOWL.remask();WSIM.refit();P.settle();}},
     /* 极致档的草丛：水里和岸沙上的藏起来，填回去再长出来 */
-    grass(){const im=OUT.denseGrass;if(!im)return;const G=im.userData.g||(im.userData.g=im.instanceMatrix.array.slice()),p=im.instanceMatrix.array;let ch=false;for(let i=0;i<im.count;i++){const v=i*16,h=lakeK(G[v+12],G[v+14])<1.12;if((p[v+5]===0)===h)continue;ch=true;for(let j=0;j<12;j++)p[v+j]=h?0:G[v+j];}if(ch)im.instanceMatrix.needsUpdate=true;},
+    grass(){const im=OUT.denseGrass;if(!im)return;const G=im.userData.g||(im.userData.g=im.instanceMatrix.array.slice()),p=im.instanceMatrix.array;let ch=false;for(let i=0;i<im.count;i++){const v=i*16,h=ks(G[v+12],G[v+14])<1.12;if((p[v+5]===0)===h)continue;ch=true;for(let j=0;j<12;j++)p[v+j]=h?0:G[v+j];}if(ch)im.instanceMatrix.needsUpdate=true;},
     /* 岸变成水、水变成岸：站在上面的各就各位 */
-    settle(){for(const p of pets){if(p.hidden||!p.out||p.busy())continue;const k=lakeK(p.pos.x,p.pos.z);
+    settle(){for(const p of pets){if(p.hidden||!p.out||p.busy())continue;const k=ks(p.pos.x,p.pos.z);
         if(!p.swimming&&k<1){p.surface=null;p.vel.set(0,0,0);p.dropAt=null;p.setState('fall',99);}
-        else if(p.swimming&&k>=1){p.swimming=false;p.pos.y=GY;p.setState('idle',1);}}
-      for(const f of OUT.floaties)if(!duckWet(f)&&f.st!=='held'&&f.st!=='fall'){f.st='walk';f.tgt=null;f.m.position.y=GY+.08;}
-      for(const f of LIFE.koi||[]){const p=f.g.position;if(lakeK(p.x,p.z)>.8){const q=lakeAt(lakeAngle(p.x,p.z),.6);p.x=q.x;p.z=q.z;f.tgt=null;}}},
-    /* 每个方向最远能挖到哪：房子前后左右留条路，院子边上、树、摆件都让开 */
-    limits(){const no=(x,z)=>x<15&&z>-11&&z<11.5||z<-9&&x<18||x<YARD.x0+1||x>YARD.x1-1||z<YARD.z0+1||z>YARD.z1-1||OUT.obst.some(o=>!o.pier&&Math.hypot(x-o.x,z-o.z)<o.r+.35)||treeHit(x,z,.4);
-      const L=new Float32Array(N);for(let i=0;i<N;i++){let q=.5;for(;q<MAX;q+=.025){let bad=false;for(const d of [-.33,.33]){const a=(i+d)/N*T,k=q+.2;if(no(C.x+Math.cos(a)*PR[0]*k,C.z+Math.sin(a)*PR[1]*k)){bad=true;break;}}if(bad)break;}L[i]=q-.025;}
-      for(let i=0;i<N;i++)lim[i]=Math.max(tab[i],L[i]);},
-    /* 画一下：dig 挖 / 填。笔刷是一个圆，从湖心射出去的每条线跟它相交的一段 [t0,t1] 归它管。返回 0 没碰到 1 有变化 2 到头了 */
-    paint(x,z,dig,dt){const B=P.B,k=1-Math.exp(-dt*11),w=new Float32Array(N);let hit=0,mv=0;
-      for(let i=0;i<N;i++){const a=i/N*T,dx=Math.cos(a)*PR[0],dz=Math.sin(a)*PR[1],px=x-C.x,pz=z-C.z,A=dx*dx+dz*dz,b=(dx*px+dz*pz)/A,c=(px*px+pz*pz-B*B)/A,D=b*b-c;if(D<=0||b+Math.sqrt(D)<=0)continue;const t0=b-Math.sqrt(D),t1=b+Math.sqrt(D),q=tab[i];
-        if(dig){if(t0>q+.03||t1<=q)continue;hit=1;const to=Math.min(t1,lim[i]),d=(to-q)*k;if(d>1e-4){tab[i]=q+d;mv=Math.max(mv,d/dt);w[i]=1;}}
-        else{if(t1<q-.03||t0>=q)continue;hit=1;const to=Math.max(t0,MIN),d=(q-to)*k;if(d>1e-4){tab[i]=q-d;mv=Math.max(mv,d/dt);w[i]=1;}}}
-      if(!hit)return 0;if(mv<.25)return 2;/* 剩下一点点，当作挖到位了 */
-      /* 岸线别挖出尖角：碰过的附近抹一抹，相邻两个方向差太多就带一带 */
-      const o=tab.slice(),sm=1-Math.exp(-dt*5);for(let i=0;i<N;i++){let m=0;for(let d=-3;d<=3;d++)m=Math.max(m,w[(i+d+N)%N]);if(m){const v=(o[(i+N-1)%N]+o[(i+1)%N]+o[i]*2)/4;tab[i]=clamp(lerp(o[i],v,sm),MIN,lim[i]);}}
-      const G=.075;for(let n=0;n<3;n++)for(let q=0;q<N*2;q++){const i=n%2?N-1-q%N:q%N;for(const j of [(i+1)%N,(i+N-1)%N]){if(dig){if(tab[j]<tab[i]-G)tab[j]=Math.min(tab[i]-G,lim[j]);}else if(tab[j]>tab[i]+G)tab[j]=tab[i]+G;}}
-      if(dig)for(let q=0;q<N*2;q++){const i=q%N,j=(i+1)%N;if(tab[i]>tab[j]+G)tab[i]=tab[j]+G;if(tab[j]>tab[i]+G)tab[j]=tab[i]+G;}
-      P.apply(false);return 1;},
-    enc(){if(!tab.some((v,i)=>Math.abs(v-def[i])>.01))return 'p0';let s='p1:';for(const v of tab)s+=Math.round(clamp((v-.3)/1.8,0,1)*1295).toString(36).padStart(2,'0');return s;},
-    set(s){if(typeof s==='string'&&/^p1:[0-9a-z]{256}$/.test(s)){for(let i=0;i<N;i++)tab[i]=clamp(.3+parseInt(s.substr(3+i*2,2),36)/1295*1.8,MIN,MAX);}else tab.set(def);},
-    load(){const s=FLAGS.pond||'p0';if(P.on||s===(P.seen||'p0'))return;P.seen=s;P.set(s);P.apply(true);},
-    save(){FLAGS.pond=P.seen=P.enc();decorChanged();}};
-  return P;})();
+        else if(p.swimming&&k>=1){p.swimming=false;p.pos.y=GY;p.setState('idle',1);}
+        else if(p.swimming&&p.target&&ks(p.target.x,p.target.z)>.93)p.target=lakePick(p.pos);}
+      for(const f of OUT.floaties){f.nv=null;if(f.st==='held'||f.st==='fall')continue;if(!duckWet(f)){if(f.st!=='bask'){f.st='walk';f.m.position.y=GY+.08;}f.tgt=null;}else if(f.st==='bask'||f.st==='walk'){f.st='swim';f.tgt=null;}else if(f.tgt&&ks(f.tgt.x,f.tgt.z)>.9)f.tgt=null;}
+      /* 锦鲤按水面大小分到够深的池塘里 */
+      const H=P.comps.filter(c=>c&&c.dk<.74).sort((a,b)=>b.area-a.area),koi=LIFE.koi||[];if(H.length&&koi.length){const A=H.reduce((a,c)=>a+c.area,0),q=H.map(c=>Math.max(1,Math.round(c.area/A*koi.length))),lost=[];
+        for(const f of koi){const p=f.g.position,c=P.comp(p.x,p.z),i=c?H.indexOf(c):-1;if(i>=0&&q[i]>0&&ks(p.x,p.z)<.92)q[i]--;else lost.push(f);}for(const f of lost){let i=q.findIndex(n=>n>0);if(i<0)i=0;q[i]--;const n=lakePick(H[i],.72);f.g.position.set(n.x,WATER_Y-.5,n.z);f.tgt=null;}for(const f of koi)if(f.tgt&&ks(f.tgt.x,f.tgt.z)>.86)f.tgt=null;}
+      for(const f of (typeof WILD!=='undefined'&&WILD.frogs)||[])if(!OUT.pads.includes(f.pad)){f.st='under';f.g.visible=false;f.t=rand(1,4);}
+      for(let i=HOLES.length-1;i>=0;i--){const h=HOLES[i];if(ks(h.g.position.x,h.g.position.z)<1.1){scene.remove(h.g);HOLES.splice(i,1);}}},
+    /* 哪儿能挖：lim = 离挡着的东西还有多远（负的就是不能挖）。房子四周和两扇门前留条路，院子边、踏脚石、树、摆件都让开 */
+    limits(){const M=3,box=(x,z,a,b,c,d)=>{const u=Math.max(a-x,x-b),v=Math.max(c-z,z-d);return u>0&&v>0?Math.hypot(u,v):Math.max(u,v);};
+      for(let j=0,k=0;j<NZ;j++)for(let i=0;i<NX;i++,k++){const x=X0+i*D,z=Z0+j*D;lim[k]=Math.min(M,x-YARD.x0-2.4,YARD.x1-2.4-x,z-YARD.z0-2.4,YARD.z1-2.4-z,box(x,z,-60,15,-11,11.5)-1.5,box(x,z,-60,18,-60,-9)-1.2,Math.hypot(x-20.2,z+14.6)-5);}
+      const cut=(x,z,r)=>{const e=r+M,i0=Math.max(0,Math.ceil((x-e-X0)/D)),i1=Math.min(NX-1,Math.floor((x+e-X0)/D)),j0=Math.max(0,Math.ceil((z-e-Z0)/D)),j1=Math.min(NZ-1,Math.floor((z+e-Z0)/D));for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const d=Math.hypot(X0+i*D-x,Z0+j*D-z)-r,k=j*NX+i;if(d<lim[k])lim[k]=d;}};
+      for(let i=0;i<=16;i++){const t=i/16;cut(2.6+Math.sin(t*2.2)*2.2,9.6+t*13,2);}
+      for(const o of OUT.obst)if(!o.pier)cut(o.x,o.z,o.r+1.1);for(const t of TREES)if(t.x>X0-3&&t.x<X0+NX*D+3&&t.z>Z0-3&&t.z<Z0+NZ*D+3)cut(t.x,t.z,t.r+1.1);
+      for(const it of DECOR.items){if(it.k==='course')continue;if(it.k==='garden'){for(let a=-4.4;a<=4.41;a+=1.1)for(const b of [-1.4,0,1.4]){const w=toWorld(it,a,b);cut(w.x,w.z,1.9);}}else cut(it.x,it.z,decorRad(it.k)*.85+.6);}},
+    /* 一刷子：dig 挖 / 填，圆心 (x,z) 半径 r。返回有没有真的改到岸线，和改了的范围 */
+    brush(x,z,r,dig){const e=r+1.2,i0=Math.max(1,Math.floor((x-e-X0)/D)),i1=Math.min(NX-2,Math.ceil((x+e-X0)/D)),j0=Math.max(1,Math.floor((z-e-Z0)/D)),j1=Math.min(NZ-2,Math.ceil((z+e-Z0)/D));let ch=false;
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*NX+i,d=Math.hypot(X0+i*D-x,Z0+j*D-z)-r,o=phi[k];let v;if(dig){v=Math.max(d,-lim[k]);if(v>=o-1e-3)continue;}else{v=-d;if(v<=o+1e-3)continue;}if(Math.abs(v)<D*2||v<0!==o<0){tch[k]=1;if(v<0!==o<0||Math.abs(v-o)>.02&&Math.min(Math.abs(v),Math.abs(o))<D)ch=true;}phi[k]=v===0?1e-4:v;}
+      return ch?[i0,i1,j0,j1]:null;},
+    grow8(b){const m=Math.ceil(8/D);return [Math.max(0,b[0]-m),Math.min(NX-1,b[1]+m),Math.max(0,b[2]-m),Math.min(NZ-1,b[3]+m)];},
+    start(){P.on=true;tch.fill(0);P.limits();bak.set(phi);},
+    keep(){bak.set(phi);},undo(){phi.set(bak);},
+    /* 水得留够一片能让鸭子和鱼待的 */
+    enough(){let n=0,m=0;for(let k=0;k<NN;k++)if(phi[k]<0){n++;if(phi[k]<m)m=phi[k];}return n*D*D>11&&m<-1.45;},
+    /* 收笔：碎水洼、碎土渣去掉，新岸线的尖角抹圆 */
+    finish(){for(const [neg,min] of [[true,1.5],[false,1]]){const sn=new Uint8Array(NN),st=[];for(let s=0;s<NN;s++){if(sn[s]||phi[s]<0!==neg)continue;const L=[];sn[s]=1;st.push(s);while(st.length){const k=st.pop(),i=k%NX;L.push(k);for(const q of [i?k-1:-1,i<NX-1?k+1:-1,k-NX,k+NX])if(q>=0&&q<NN&&!sn[q]&&phi[q]<0===neg){sn[q]=1;st.push(q);}}if(L.length*D*D<min)for(const k of L)phi[k]=neg?.3:-.3;}}
+      const o=new Float32Array(NN);for(let q=0;q<4;q++){o.set(phi);for(let k=NX+1;k<NN-NX-1;k++)if((tch[k]||tch[k-1]||tch[k+1]||tch[k-NX]||tch[k+NX])&&Math.abs(o[k])<.7){let s=0,n=0;for(const d of [-1,1,-NX,NX,-NX-1,-NX+1,NX-1,NX+1]){const v=clamp(o[k+d],-1,1);s+=v;n++;}const v=lerp(o[k],s/n,.5);phi[k]=v===0?1e-4:v;}}
+      redist(ALL,2);const s=P.enc();P.set(s);return s;},
+    /* 存档：一行行扫过去，岸线边上的格子一个字符一个（最多 .4 米，分 32 档），其余的按“连着多少格是岸 / 是水”记 */
+    enc(){let s='p2:',run=0,w=null;const fl=()=>{while(run>0){const n=Math.min(run,262143);s+=(w?'~':'.')+AA[n>>12]+AA[(n>>6)&63]+AA[n&63];run-=n;}};for(let k=0;k<NN;k++){const i=k%NX,j=(k/NX)|0,n=phi[k]<0,f=(i>0&&phi[k-1]<0!==n)||(i<NX-1&&phi[k+1]<0!==n)||(j>0&&phi[k-NX]<0!==n)||(j<NZ-1&&phi[k+NX]<0!==n);
+        if(f){fl();w=null;const q=Math.min(31,Math.floor(Math.abs(phi[k])/.4*32));s+=AA[n?q:32+q];}else{if(w!==n){fl();w=n;}run++;}}fl();return s;},
+    set(s){if(typeof s==='string'&&s.startsWith('p2:')){let k=0,ok=true;for(let i=3;i<s.length&&k<NN;i++){const c=s[i];if(c==='.'||c==='~'){const n=AA.indexOf(s[i+1])*4096+AA.indexOf(s[i+2])*64+AA.indexOf(s[i+3]);if(!(n>0)||k+n>NN){ok=false;break;}phi.fill(c==='~'?-1:1,k,k+n);k+=n;i+=3;}else{const q=AA.indexOf(c);if(q<0){ok=false;break;}phi[k++]=(q<32?-1:1)*((q&31)+.5)/32*.4;}}
+        /* 图最外面一圈必须是地 */
+        if(ok&&k===NN){for(let i=0;i<NX&&ok;i++)if(phi[i]<0||phi[NN-1-i]<0)ok=false;for(let j=0;j<NZ&&ok;j++)if(phi[j*NX]<0||phi[j*NX+NX-1]<0)ok=false;if(ok&&P.enough0())return true;}phi.set(phi0);return false;}
+      if(typeof s==='string'&&/^p1:[0-9a-z]{256}$/.test(s)){fromStar(Float32Array.from({length:128},(_,i)=>clamp(.3+parseInt(s.substr(3+i*2,2),36)/1295*1.8,.42,1.95)));return true;}/* 旧存档：一圈半径 */
+      phi.set(phi0);return s==='p0';},
+    enough0(){let n=0;for(let k=0;k<NN;k++)if(phi[k]<0)n++;return n*D*D>8;},
+    load(){const s=FLAGS.pond||'p0';if(P.on||s===P.seen)return;P.seen=s;P.custom=P.set(s)&&s!=='p0';P.apply(true);},
+    reset(){phi.set(phi0);P.custom=false;P.apply(true);FLAGS.pond=P.seen='p0';}};
+  fromStar(dt0);redist(ALL,2);phi0.set(phi);toK(ALL);K0.set(K);P.push(ALL);P.label();return P;})();
+/* 候补的石头、芦苇、荷叶、草、水草、石子：全院子撒好固定的位置（种子写死，网页和壁纸长得一样），岸线到了跟前才冒出来。默认的湖边已经有一套手摆的，这里只管不一样的岸 */
+function pondGrow(){const O=POND,R=seeded(20261224),rr=(a,b)=>a+(b-a)*R(),pk=a=>a[Math.floor(R()*a.length)],L={rock:[],reed:[],cat:[],pad:[],tuft:[],peb:[],weed:[],flower:[]},d=new THREE.Object3D(),c=new THREE.Color();
+  const put=(k,x,z,k0,k1,y,ex)=>{d.position.set(x,0,z);d.updateMatrix();L[k].push(Object.assign({x,z,k0,k1,y,m:d.matrix.elements.slice(),c:[c.r,c.g,c.b]},ex));};
+  const each=(per,f)=>{const n=Math.round(54*39/per);for(let i=0;i<n;i++)f(rr(-10,44),rr(-15,24));};
+  each(9,(X,Z)=>{const n=3+Math.floor(R()*4);for(let i=0;i<n;i++){const s=i?rr(.1,.3):rr(.32,.6),a=R()*6.28,q=i?rr(.4,1.1):0,b=bedY;d.scale.set(s*rr(1,1.45),s*rr(.5,.75),s*rr(.9,1.3));d.rotation.set(rr(0,.3),R()*6.28,rr(0,.3));c.set(pk([0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80,0x8fa877]));put('rock',X+Math.cos(a)*q,Z+Math.sin(a)*q,.985,1.1,k=>b(k)+s*.2);}});
+  each(13,(X,Z)=>{const n=8+Math.floor(R()*8);for(let i=0;i<n;i++){const a=R()*6.28,q=Math.sqrt(R())*.5,h=rr(.55,1.5),x=X+Math.cos(a)*q,z=Z+Math.sin(a)*q,tx=rr(-.14,.14),tz=rr(-.14,.14);d.scale.set(1,h+.5,1);d.rotation.set(tx,R()*6,tz);c.set(R()<.5?0x7aa85a:0x93b866);
+      const y=k=>bedY(k)-.05,tip={x:x-tz*h*.9,z:z+tx*h*.9,h};put('reed',x,z,.945,1.04,y,{tip:h>1.1&&tip});if(R()<.35){d.scale.set(1,1,1);d.rotation.set(tx,0,tz);c.set(0x7a5236);const X2=x-tz*h*.8,Z2=z+tx*h*.8;put('cat',X2,Z2,.945,1.04,k=>bedY(k)+h+.3,{kx:x,kz:z});}}});
+  each(24,(X,Z)=>{const n=4+Math.floor(R()*4);for(let i=0;i<n;i++){const a=R()*6.28,q=Math.sqrt(R())*1.5,s=rr(.22,.5),x=X+Math.cos(a)*q,z=Z+Math.sin(a)*q;d.scale.set(s,1,s);d.rotation.set(0,R()*6.28,0);c.set(pk([0x6fb46b,0x5fa65f,0x7fbf72]));const h=.04+R()*.008;put('pad',x,z,.5,.87,()=>WATER_Y-GY+h,{pad:{x,z,r:s}});if(R()<.28){d.scale.setScalar(1);c.set(0xffffff);put('flower',x+rr(-.06,.06),z+rr(-.06,.06),.5,.87,()=>WATER_Y-GY+.053,{kx:x,kz:z});}}});
+  each(1.5,(X,Z)=>{for(let b=0;b<6;b++){d.scale.setScalar(rr(.6,1.25));d.rotation.set(rr(-.35,.35),R()*6,rr(-.35,.35));c.setHSL(.27+rr(-.03,.03),.45,.42+rr(-.07,.07));put('tuft',X+rr(-.15,.15),Z+rr(-.15,.15),1.12,1.34,()=>0);}});
+  each(.55,(X,Z)=>{const s=rr(.04,.13)*(R()<.12?2:1);d.scale.set(s*1.3,s*.55,s);d.rotation.set(rr(-.2,.2),R()*6.28,rr(-.2,.2));c.set(pk([0xa39d90,0xc9bfae,0x8b8578,0xb79f7f,0x7d8478]));put('peb',X,Z,0,1.02,bedY);});
+  each(12,(X,Z)=>{for(let i=0;i<12;i++){const a=R()*6.28,q=Math.sqrt(R())*.8,h=rr(.35,1.4);d.scale.set(1,1,1);d.rotation.set(rr(-.15,.15),R()*6,rr(-.15,.15));c.setHSL(rr(.24,.33),.5,rr(.2,.36));put('weed',X+Math.cos(a)*q,Z+Math.sin(a)*q,0,.92,bedY,{h});}});
+  const rg=new THREE.IcosahedronGeometry(1,0),reed=new THREE.CylinderGeometry(.012,.024,1,5);reed.translate(0,.5,0);const pad=new THREE.CircleGeometry(1,22,.25,5.8);pad.rotateX(-Math.PI/2);const bl=new THREE.ConeGeometry(.035,.36,3);bl.translate(0,.18,0);
+  const fl=(()=>{const g=[],one=(q,sx,sy,sz,rx,rz,x,y,z,col)=>{const s=new THREE.SphereGeometry(q,8,6);s.scale(sx,sy,sz);s.rotateX(rx);s.rotateZ(rz);s.translate(x,y,z);const k=new THREE.Color(col),n=s.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([k.r,k.g,k.b],i*3);s.setAttribute('color',new THREE.BufferAttribute(a,3));g.push(s);};
+    for(let j=0;j<7;j++){const a=j/7*6.28;one(.1,.55,1.4,.55,-Math.sin(a)*.55,Math.cos(a)*.55,Math.cos(a)*.08,.06,Math.sin(a)*.08,0xffa8c8);}for(let j=0;j<5;j++){const a=j/5*6.28;one(.07,.6,1.4,.6,-Math.sin(a)*.3,Math.cos(a)*.3,Math.cos(a+.3)*.04,.1,Math.sin(a+.3)*.04,0xffd0e0);}one(.045,1,1,1,0,0,0,.12,0,0xffe27a);return mergeGeometries(g);})();
+  const wave=(o,vc)=>{const m=std(0xffffff,Object.assign({roughness:.7,side:THREE.DoubleSide},o));m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,WAVE_U);sh.vertexShader=WAVE_GLSL+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n{vec2 q=instanceMatrix[3].xz;transformed.y+=pondWave(q).x+simH(q);}');};m.customProgramCacheKey=()=>'pondFloatI';return m;};
+  const IM={rock:[rg,std(0xffffff,{roughness:1,flatShading:true}),1],reed:[reed,std(0xffffff,{roughness:1}),1],cat:[new THREE.CapsuleGeometry(.04,.2,4,8),std(0xffffff,{roughness:.9}),1],pad:[pad,wave({}),1],flower:[fl,wave({vertexColors:true,roughness:.6}),1],tuft:[bl,std(0xffffff,{roughness:1}),0],peb:[OUT.pebIM.geometry,OUT.pebIM.material,0],weed:[OUT.weedIM.geometry,OUT.weedIM.material,0]};
+  for(const k in IM){const [g,m,sh]=IM[k],n=L[k].length,im=IM[k]=new THREE.InstancedMesh(g,m,n);im.setColorAt(0,c);im.count=0;im.visible=false;im.frustumCulled=false;im.castShadow=!!sh;im.receiveShadow=true;im.userData.bed=k!=='tuft';if(k!=='pad'&&k!=='flower')wxSurf(im);scene.add(im);}OUT.growIM=IM;
+  return ()=>{O.newPads=[];O.newTips=[];for(const t in L){const im=IM[t],M=im.instanceMatrix.array,Q=im.instanceColor.array;let n=0;
+      if(O.custom||O.on)for(const e of L[t]){const x=e.kx??e.x,z=e.kz??e.z,k=O.ks(x,z);if(k<e.k0||k>e.k1||Math.abs(O.k0(x,z)-k)<.16)continue;
+        const v=n*16;for(let j=0;j<16;j++)M[v+j]=e.m[j];M[v+13]=GY+e.y(k);if(e.h){const h=Math.min(e.h,-bedY(k)-.2);if(h<.1)continue;for(let j=4;j<7;j++)M[v+j]*=h;}Q[n*3]=e.c[0];Q[n*3+1]=e.c[1];Q[n*3+2]=e.c[2];n++;
+        if(e.pad)O.newPads.push(e.pad);if(e.tip)O.newTips.push(e.tip.v||(e.tip.v=V3(e.tip.x,GY+bedY(k)+e.tip.h+.42,e.tip.z)));}
+      if(n||im.count){im.count=n;im.visible=n>0;im.instanceMatrix.needsUpdate=im.instanceColor.needsUpdate=true;}}};}
 function bedY(k){if(k>=1.05)return 0;for(let i=1;i<BED.length;i++)if(k<=BED[i][0]){const [a,b]=BED[i-1],[c,d]=BED[i],t=(k-a)/(c-a);return b+(d-b)*t;}return 0;}
 
 /* 树的造型。都是单位大小：松树冠 y 0~1、半径 1；圆树冠大致在半径 1 的球里；树干 y 0~1。颜色只存明暗（里面暗、梢头亮），色相由每棵树的实例颜色给。
@@ -1142,22 +1247,16 @@ function buildOutdoor(){
     for(let i=0;i<1100;i++){g.fillStyle=pick(['rgba(118,178,92,.55)','rgba(196,232,164,.55)','rgba(140,198,108,.5)','rgba(160,210,120,.5)']);g.fillRect(rand(0,w),rand(0,h),rand(1.5,3),rand(4,9));}},[90,90]);
   const fadeTex=canvasTex(256,256,g=>{const gr=g.createRadialGradient(128,128,0,128,128,128);gr.addColorStop(0,'#fff');gr.addColorStop(.62,'#fff');gr.addColorStop(.97,'#000');gr.addColorStop(1,'#000');g.fillStyle=gr;g.fillRect(0,0,256,256);});
   fadeTex.colorSpace=THREE.NoColorSpace;
-  const PC=POND.C,PR=POND.PR;OUT.pond={c:PC,r:PR,R:POND.R};const an=(o,a,k)=>{o.userData.anc=[a,k];return o;};
-  /* 草地在湖的位置挖一个洞，露出下面的湖盆 */
-  const groundG=(()=>{const n=144,pos=[],uv=[],nor=[],idx=[],g=new THREE.BufferGeometry();
-    for(let j=0;j<2;j++)for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,x=Math.cos(a)*PR[0],y=-Math.sin(a)*PR[1],A=x*x+y*y,b=PC.x*x-PC.z*y,t=(-b+Math.sqrt(b*b-A*(PC.x*PC.x+PC.z*PC.z-260*260)))/A;pos.push(PC.x+x*t,-PC.z+y*t,0);nor.push(0,0,1);uv.push(0,0);}
-    for(let i=0;i<n;i++){const A=i,B=i+1,c=i+n+1,d=c+1;idx.push(B,d,c,B,c,A);}
-    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);
-    const fix=()=>{const P=g.attributes.position,U=g.attributes.uv;for(let i=0;i<P.count;i++)U.setXY(i,P.getX(i)/520+.5,P.getY(i)/520+.5);U.needsUpdate=true;};
-    POND.ring(g,n,1,()=>1.05,1,-1,PC.x,-PC.z);fix();OUT.groundUV=fix;return g;})();
-  const ground=om(groundG,std(0xffffff,{map:grassTex,alphaMap:fadeTex,transparent:true,depthWrite:false,roughness:1}),0,GY,0);
+  const PC=POND.C,PR=POND.PR;OUT.pond={c:PC};const an=(o,a,k,q)=>{o.userData.anc=[...POND.at(a,k),q];return o;};const bk=(x,z)=>bedY(lakeK(x,z));
+  const ground=om(new THREE.CircleGeometry(260,144),std(0xffffff,{map:grassTex,alphaMap:fadeTex,transparent:true,depthWrite:false,roughness:1}),0,GY,0);
   ground.rotation.x=-Math.PI/2;ground.renderOrder=-1;OUT.ground=ground;
   // 草地大块的深浅变化（低频噪声）：有的地方草更绿更深，有的偏黄发亮，不再是一整块平平的绿
-  ground.material.onBeforeCompile=sh=>{Object.assign(sh.uniforms,TREEMAP.u,SUNMASK.u,WEAR.u);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
+  /* 有水的地方草地挖掉，露出下面的湖盆；岸边一圈沙，宽窄不一，渐隐进草里 */
+  ground.material.onBeforeCompile=sh=>{Object.assign(sh.uniforms,TREEMAP.u,SUNMASK.u,WEAR.u,POND.u);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 #define PP_MASK
 uniform sampler2D uSM;
-varying vec2 vGW;uniform float uTOn,uTOp;uniform vec3 uTExt;
+${POND.glsl}varying vec2 vGW;uniform float uTOn,uTOp;uniform vec3 uTExt;
 ${WEAR.glsl}
 ${TREE_GLSL}
 uniform sampler2D uBK,uDM;uniform mat4 uDMat;uniform vec2 uTN;uniform vec4 uDino[2];uniform vec2 uDSh;
@@ -1166,7 +1265,9 @@ float groundShade(vec3 w){vec2 u=(w.xz-vec2(-110.,-124.))/220.;float r=u.x>0.&&u
   for(int i=0;i<2;i++){vec4 d=uDino[i];if(d.z<=0.)continue;vec2 s=uDSh*d.w,q=w.xz-d.xy;float t=clamp(dot(q,s)/max(dot(s,s),1e-4),0.,1.);if(distance(q,s*t)<d.z){r=max(r,treeShade(uDM,uDMat,uTN,w));break;}}return r;}
 float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`)
-      .replace('#include <map_fragment>',`#include <map_fragment>
+      .replace('#include <map_fragment>',`float lkv=lkAt(vGW);if(lkv<1.044)discard;
+#include <map_fragment>
+diffuseColor.a*=smoothstep(1.044,1.053,lkv);
 {float a=gn(vGW*.045),b=gn(vGW*.13+7.3),c=gn(vGW*.6+2.1);float m=a*.65+b*.35;
  diffuseColor.rgb*=mix(vec3(.86,.93,.84),vec3(1.06,1.04,.9),smoothstep(.3,.75,m));diffuseColor.rgb*=.96+.08*c;
  vec2 wq2=wearAt(vGW);float w=wq2.r,ea=wq2.g;
@@ -1177,7 +1278,9 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.58,.2),so*smoothstep(.7,.82,h)*(1.-smoothstep(.72,.98,ea))*.8);}
  if(w>.02){float e=gn(vGW*2.3),f=gn(vGW*7.1+3.);w+=(e-.5)*.26*smoothstep(.02,.3,w)+(f-.5)*.16*smoothstep(.1,.5,w);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.04,.9,.6)+vec3(.035,.02,0.),smoothstep(.06,.34,w)*.85);/* 草先踩黄踩塌 */
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.29,.165)*(.82+.3*f),smoothstep(.36,.72,w)*.9);}}`)/* 再露出土 */
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.29,.165)*(.82+.3*f),smoothstep(.36,.72,w)*.9);}
+ if(lkv<1.36){float hs=gn(vGW*.42+3.)*.7+gn(vGW*1.3)*.3,q=1.04+(lkv-1.04)/(.5+.95*hs),sa=q<1.1?mix(1.,.45,(q-1.04)/.06):mix(.45,0.,smoothstep(1.1,1.2,q));
+  if(q<1.2)diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.63,.57,.41),vec3(.6,.7,.43),smoothstep(1.05,1.18,q))*(.93+.1*gn(vGW*2.3+1.)+.05*gn(vGW*17.)),clamp(sa,0.,1.));}}`)/* 再露出土 */
       .replace('#include <opaque_fragment>',`#include <opaque_fragment>
 if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423,.0116),gl_FragColor.rgb*vec3(.26,.31,.42),wxC),min(.68,uTOp*groundShade(vec3(vGW.x,${GY.toFixed(3)},vGW.y))));`);};
   ground.material.customProgramCacheKey=()=>'groundVar';ground.material.defines.WX_SURF='';ground.material.defines.WX_GROUND='';
@@ -1241,34 +1344,23 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
   for(const z of [-7.2,-5.4,6.6])bush(12.5+rand(-.1,.1),z,rand(.8,1));
 
   // ---------- 湖：屋子右边草地上一大汪不规则的水，狗狗会下去游泳 ----------
-  // 湖岸：湿沙 → 干沙 → 渐隐进草地，宽窄不一（顶点色带透明度）
-  const hash1=a=>.5+.5*Math.sin(a*3.1+1.7)*Math.cos(a*5.3+.4)*.8+.2*Math.sin(a*11.7);
-  const ringGeo=(ks,colFn,seg=144,yf)=>{const pos=[],col=[],idx=[],wk=(k0,a)=>k0>1.04&&!yf?1.04+(k0-1.04)*(.55+.9*hash1(a)):k0;
-    ks.forEach((k0,j)=>{for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2;pos.push(0,yf?yf(k0,a):0,0);col.push(...colFn(j,a));}});
-    for(let j=0;j<ks.length-1;j++)for(let i=0;i<seg;i++){const A=j*(seg+1)+i,B=A+seg+1;idx.push(A,A+1,B,A+1,B+1,B);}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,4));g.setIndex(idx);POND.ring(g,seg,ks.length,(j,a)=>wk(ks[j],a));g.computeVertexNormals();return g;};
-  const SHORE=[[.63,.57,.41,1],[.6,.66,.42,.45],[.6,.75,.45,0]],sv=a=>.94+.12*hash1(a*1.7);
-  const shore=om(ringGeo([1.04,1.1,1.2],(j,a)=>{const c=SHORE[j],v=sv(a);return [c[0]*v,c[1]*v,c[2]*v,c[3]];}),
-    new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,depthWrite:false,roughness:1}),PC.x,GY+.012,PC.z);shore.renderOrder=1;OUT.shore=shore;shore.frustumCulled=false;
-  /* 湖盆：岸上干沙 → 水边湿沙 → 湖底泥沙，底面有点起伏 */
-  {const ks=[0,.08,.16,.24,.32,.4,.48,.56,.64,.72,.8,.86,.91,.95,.975,1,1.015,1.03,1.05,1.07],CK=[[0,[.3,.29,.19]],[.6,[.4,.37,.24]],[.9,[.52,.45,.3]],[.985,[.4,.33,.22]],[1.01,[.36,.3,.2]],[1.03,[.55,.48,.34]],[1.07,[.63,.57,.41]]];
-    const col=k=>{for(let i=1;i<CK.length;i++)if(k<=CK[i][0]){const t=(k-CK[i-1][0])/(CK[i][0]-CK[i-1][0]);return CK[i-1][1].map((v,j)=>lerp(v,CK[i][1][j],t));}return CK[CK.length-1][1];};
-    const mid=k=>{const t=Math.min(1,k/.45);return t*t*(3-2*t);};/* 靠湖心时起伏收平，不然所有扇形挤在中心，会出一个星形褶子 */
-    const bump=(k,a)=>k<.93?(Math.sin(a*5+k*9)*.05+Math.sin(a*11-k*17)*.03)*(1-k)*mid(k):0;
-    const bed=new THREE.Mesh(ringGeo(ks,(j,a)=>{const c=col(ks[j]),v=sv(a)*(ks[j]<.97?1+.12*mid(ks[j])*Math.sin(a*7+ks[j]*23)*Math.sin(a*3-ks[j]*11):1);return [c[0]*v,c[1]*v,c[2]*v,1];},144,(k,a)=>(k>1.049?-.006:bedY(k))+bump(k,a)),
-      new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));bed.position.set(PC.x,GY,PC.z);bed.receiveShadow=true;bed.frustumCulled=false;scene.add(bed);OUT.bed=bed;
-    const d=new THREE.Object3D(),c=new THREE.Color(),put=(geo,n,mat,f)=>{const im=new THREE.InstancedMesh(geo,mat,n);for(let i=0;i<n;i++){f(i);d.updateMatrix();im.setMatrixAt(i,d.matrix);im.setColorAt(i,c);}im.receiveShadow=true;im.userData.bed=im.userData.ancI=true;im.computeBoundingSphere();scene.add(im);return im;};
-    const at=(k,a)=>{const [x,z]=POND.at(a,k);return [x,GY+bedY(k),z];};
-    put(new THREE.IcosahedronGeometry(1,0),420,std(0xffffff,{roughness:1,flatShading:true}),()=>{const k=Math.random()<.45?rand(.84,1.02):Math.sqrt(Math.random())*.9,a=rand(0,6.28),s=rand(.04,.13)*(Math.random()<.12?2:1);d.position.set(...at(k,a));d.scale.set(s*1.3,s*.55,s);d.rotation.set(rand(-.2,.2),rand(0,6.28),rand(-.2,.2));c.set(pick([0xa39d90,0xc9bfae,0x8b8578,0xb79f7f,0x7d8478]));});
+  /* 湖盆：岸上干沙 → 水边湿沙 → 湖底泥沙。颜色按 K 在像素上算，沿岸一条条的边才利落 */
+  {const CK=[[0,[.3,.29,.19]],[.6,[.4,.37,.24]],[.9,[.52,.45,.3]],[.985,[.4,.33,.22]],[1.01,[.36,.3,.2]],[1.03,[.55,.48,.34]],[1.07,[.63,.57,.41]]],bm=new THREE.MeshStandardMaterial({roughness:1}),v3=a=>`vec3(${a.map(v=>v.toFixed(3)).join(',')})`;
+    bm.onBeforeCompile=sh=>{Object.assign(sh.uniforms,POND.u);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vBW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvBW=(modelMatrix*vec4(position,1.)).xz;');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>\n${POND.glsl}varying vec2 vBW;
+float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(bh(i),bh(i+vec2(1,0)),f.x),mix(bh(i+vec2(0,1)),bh(i+vec2(1,1)),f.x),f.y);}`)
+        .replace('#include <map_fragment>',`{float k=lkAt(vBW);vec3 c=${v3(CK[0][1])};${CK.slice(1).map(([k,c],i)=>`c=k>${CK[i][0].toFixed(3)}?mix(${v3(CK[i][1])},${v3(c)},clamp((k-${CK[i][0].toFixed(3)})/${(k-CK[i][0]).toFixed(3)},0.,1.)):c;`).join('')}
+ float a=bn(vBW*.9),b=bn(vBW*3.1+7.);c*=(.9+.16*bn(vBW*.42+3.))*mix(1.,.82+.36*(a*.65+b*.35),smoothstep(.99,.93,k));diffuseColor.rgb=c;}`);};bm.customProgramCacheKey=()=>'pondBed';
+    const bed=new THREE.Mesh(POND.bedGeo(),bm);bed.position.set(PC.x,GY,PC.z);bed.receiveShadow=true;bed.frustumCulled=false;scene.add(bed);OUT.bed=bed;
+    const d=new THREE.Object3D(),c=new THREE.Color(),put=(geo,n,mat,f)=>{const im=new THREE.InstancedMesh(geo,mat,n);for(let i=0;i<n;i++){f(i);d.updateMatrix();im.setMatrixAt(i,d.matrix);im.setColorAt(i,c);}im.receiveShadow=true;im.userData.ancI=true;im.frustumCulled=false;scene.add(im);return im;};
+    const at=(k,a)=>{const [x,z]=POND.at(a,k);return [x,GY+bk(x,z),z];};
+    OUT.pebIM=put(new THREE.IcosahedronGeometry(1,0),420,std(0xffffff,{roughness:1,flatShading:true}),()=>{const k=Math.random()<.45?rand(.84,1.02):Math.sqrt(Math.random())*.9,a=rand(0,6.28),s=rand(.04,.13)*(Math.random()<.12?2:1);d.position.set(...at(k,a));d.scale.set(s*1.3,s*.55,s);d.rotation.set(rand(-.2,.2),rand(0,6.28),rand(-.2,.2));c.set(pick([0xa39d90,0xc9bfae,0x8b8578,0xb79f7f,0x7d8478]));});OUT.pebIM.userData.bed='peb';
     /* 水草：一丛丛，梢头跟着水流晃 */
     const wg=new THREE.ConeGeometry(.045,1,4,4);wg.translate(0,.5,0);const wm=std(0xffffff,{roughness:1});wm.onBeforeCompile=sh=>{sh.uniforms.uWT=WAVE.t;sh.vertexShader='uniform float uWT;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n{float q=position.y*position.y;transformed.x+=sin(uWT*1.1+instanceMatrix[3].x*2.)*2.2*q*.1;transformed.z+=cos(uWT*.9+instanceMatrix[3].z*2.)*2.2*q*.1;}');};wm.customProgramCacheKey=()=>'pondWeed';
-    const cl=Array.from({length:15},()=>[rand(.35,.88),rand(0,6.28)]);put(wg,180,wm,i=>{const [ck,ca]=cl[i%15],k=clamp(ck+rand(-.05,.05),.1,.9),a=ca+rand(-.07,.07);d.position.set(...at(k,a));const h=Math.min(-bedY(k)-.2,rand(.35,1.5));d.scale.set(1,Math.max(.12,h),1);d.rotation.set(rand(-.15,.15),rand(0,6),rand(-.15,.15));c.setHSL(rand(.24,.33),.5,rand(.2,.36));});}
+    const cl=Array.from({length:15},()=>[rand(.35,.88),rand(0,6.28)]);OUT.weedIM=put(wg,180,wm,i=>{const [ck,ca]=cl[i%15],k=clamp(ck+rand(-.05,.05),.1,.9),a=ca+rand(-.07,.07);d.position.set(...at(k,a));const h=Math.min(GY-d.position.y-.2,rand(.35,1.5));d.scale.set(1,Math.max(.12,h),1);d.rotation.set(rand(-.15,.15),rand(0,6),rand(-.15,.15));c.setHSL(rand(.24,.33),.5,rand(.2,.36));});OUT.weedIM.userData.bed='weed';}
   // 水面：自定义着色——浅水到深水的渐变、流动的波光、随视角的天空反光、太阳高光、岸边一圈白沫；夜里变暗
-  // 网格在 XY 平面（Reflector 要求朝 +Z），再转平；aK = 归一化半径（0 湖心 → 1 岸边）
-  const kGeo=(()=>{const seg=216,ks=Array.from({length:49},(_,i)=>i/48*1.035),pos=[],kk=[],idx=[];
-    ks.forEach(k0=>{for(let i=0;i<=seg;i++){pos.push(0,0,0);kk.push(k0);}});
-    for(let j=0;j<ks.length-1;j++)for(let i=0;i<seg;i++){const A=j*(seg+1)+i,B=A+seg+1;idx.push(A,A+1,B,A+1,B+1,B);}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_,i)=>i%3===2?1:0),3));g.setAttribute('aK',new THREE.Float32BufferAttribute(kk,1));g.setIndex(idx);return POND.ring(g,seg,ks.length,j=>ks[j],1,-1);})();
+  // 网格在 XY 平面（Reflector 要求朝 +Z），再转平；aK = 这一点的 K（越小越靠湖心，1 是岸线）
+  const kGeo=POND.waterGeo();
   // 水面：真起伏 + 倒影（Reflector）+ 折射（另渲一张水下的图和深度，按真实水深吸光）+ 水底光斑 + 太阳高光
   const RW=Math.min(1024,Math.round(innerWidth*.6)),RH=Math.round(RW*innerHeight/innerWidth);
   const water=new Reflector(kGeo,{textureWidth:RW,textureHeight:RH,clipBias:.003,shader:{name:'PondWater',
@@ -1292,7 +1384,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
         if(uWr.x>.02)c.rgb+=(wxRing(vW.xz*1.25,uWx.w)+wxRing(vW.zx*.8+5.,uWx.w*.85))*.13*(1.-smoothstep(.02,.075,length(fwidth(vW.xz))))/* 远处一圈比像素还细，收掉 */*min(1.,uWr.x*1.4)*lit*mix(vec3(1.),uSky,.5);
         if(uWx.x>.12){float m=n(vW.xz*.55)*.65+n(vW.xz*2.1)*.35,d=vK-(1.03-.36*smoothstep(.12,1.,uWx.x))+(m-.5)*.16,ic=smoothstep(0.,.018,d);if(ic>0.){
           vec3 q=mix(vec3(.42,.58,.66),vec3(.8,.86,.94),smoothstep(.0,.13,d+(m-.5)*.12))*lit;q+=vec3(.12)*lit*(1.-smoothstep(.0,.03,d));q*=mix(vec3(1.),vec3(.38,.48,1.15),uNight);c=mix(c,vec4(q,1.),ic*mix(.72,1.,smoothstep(.0,.1,d)));}}}
-      void main(){vec2 p=vW.xz,e=uSB.zw/vec2(384.,288.);vec3 w=pondWave(p);
+      void main(){if(vK>1.036)discard;vec2 p=vW.xz,e=uSB.zw*uSP;vec3 w=pondWave(p);
         float s0=simH(p),sx1=simH(p+vec2(e.x,0.)),sx0=simH(p-vec2(e.x,0.)),sz1=simH(p+vec2(0.,e.y)),sz0=simH(p-vec2(0.,e.y));vec2 sg=vec2(sx1-sx0,sz1-sz0)/(2.*e);
         /* 细碎的小波：两层噪声反向流动，直接取坡度 */
         vec2 q1=p*3.1+vec2(uWT*.35,-uWT*.22),q2=p*6.3+vec2(-uWT*.4,uWT*.5);float a0=n(q1),b0=n(q2);
@@ -1333,7 +1425,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
   /* 水下那张图：只渲湖这一小段远近里的东西（近、远裁剪面夹住湖），草地和别处的实例化物件不画 */
   const rfRT=new THREE.WebGLRenderTarget(RW,RH,{type:THREE.HalfFloatType});rfRT.depthTexture=new THREE.DepthTexture(RW,RH,THREE.UnsignedIntType);OUT.rfRT=rfRT;WU.tRf.value=rfRT.texture;WU.tRz.value=rfRT.depthTexture;
   const _rfc=new THREE.PerspectiveCamera(),_rfh=[];_rfc.matrixAutoUpdate=false;_rfc.matrixWorldAutoUpdate=false;let rfN=0,rfL=[];
-  function renderBelow(r,sc,c,n0,f0){if(rfN++%90===0){rfL=[OUT.ground,OUT.shore,water,OUT.snowL,OUT.pondRing];sc.traverse(o=>{if((o.isInstancedMesh&&!o.userData.bed)||o.isPoints||o.isSprite||o.isLine||o.userData.precip)rfL.push(o);});}
+  function renderBelow(r,sc,c,n0,f0){if(rfN++%90===0){rfL=[OUT.ground,water,OUT.snowL,OUT.pondRing];sc.traverse(o=>{if((o.isInstancedMesh&&!o.userData.bed)||o.isPoints||o.isSprite||o.isLine||o.userData.precip)rfL.push(o);});}
     _rfc.copy(c,false);_rfc.matrixWorld.copy(c.matrixWorld);_rfc.matrixWorldInverse.copy(c.matrixWorldInverse);const P=_rfc.projectionMatrix;P.copy(OUT.rfProj);const E=P.elements;E[2]=0;E[6]=0;E[10]=-(f0+n0)/(f0-n0);E[14]=-2*f0*n0/(f0-n0);_rfc.projectionMatrixInverse.copy(P).invert();
     WU.uRM.value.multiplyMatrices(P,_rfc.matrixWorldInverse);WU.uRMi.value.copy(WU.uRM.value).invert();
     _rfh.length=0;for(const o of rfL)if(o.visible){o.visible=false;_rfh.push(o);}
@@ -1346,7 +1438,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
     if(Q.reflEvery>1&&mv<1e-5&&n%Q.reflEvery)return;
     /* 只渲湖面在屏幕上占的那一块：把投影裁到湖面外框（四周留一点给波纹扭动），屏幕别处的东西直接剔除；同样大小的贴图全用在湖上，倒影也更清楚 */
     _rv.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);let x0=1,x1=-1,y0=1,y1=-1,ok=true,wn=1e9,wf=1;
-    for(let i=0;i<32;i++){const a=i/32*Math.PI*2,r2=POND.R(a)*1.02;_rp.set(PC.x+Math.cos(a)*PR[0]*r2,WATER_Y,PC.z+Math.sin(a)*PR[1]*r2,1).applyMatrix4(_rv);wn=Math.min(wn,_rp.w);wf=Math.max(wf,_rp.w);if(_rp.w<.2){ok=false;continue;}const X=_rp.x/_rp.w,Y=_rp.y/_rp.w;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);}
+    const RL=POND.outline;for(let i=0;i<RL.length;i+=2){_rp.set(RL[i],WATER_Y,RL[i+1],1).applyMatrix4(_rv);wn=Math.min(wn,_rp.w);wf=Math.max(wf,_rp.w);if(_rp.w<.2){ok=false;continue;}const X=_rp.x/_rp.w,Y=_rp.y/_rp.w;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);}
     x0=Math.max(-1.18,x0-.05);x1=Math.min(1.18,x1+.05);y0=Math.max(-1.18,y0-.05);y1=Math.min(1.18,y1+.05);if(!ok||x1-x0<.02||y1-y0<.02){x0=y0=-1.18;x1=y1=1.18;}/* 比屏幕多渲一圈，折射、倒影扭到屏幕外时有东西可取 */
     const kx=2/(x1-x0),ky=2/(y1-y0);_rc2.copy(c,false);_rc2.matrixWorld.copy(c.matrixWorld);_rc2.matrixWorldInverse.copy(c.matrixWorldInverse);_rc2.projectionMatrix.copy(c.projectionMatrix).premultiply(_rk.set(kx,0,0,-kx*(x0+x1)/2,0,ky,0,-ky*(y0+y1)/2,0,0,1,0,0,0,0,1));_rc2.projectionMatrixInverse.copy(_rc2.projectionMatrix).invert();
     this.material.uniforms.uCrop.value.set(kx,ky);const mu=sc.matrixWorldAutoUpdate;sc.matrixWorldAutoUpdate=false;OUT.rfProj=_rc2.projectionMatrix;renderBelow(r,sc,c,Math.max(.2,wn-1.5),wf+4);{const h=(OUT.rainMs||[]).filter(m=>m.visible);for(const m of h)m.visible=false;/* 雨丝不进倒影：一根根亮线在波纹里乱跳 */orig.call(this,r,sc,_rc2);for(const m of h)m.visible=true;}sc.matrixWorldAutoUpdate=mu;};}
@@ -1357,14 +1449,14 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
   const PIER_A=2.25;
   const CL=[.15,1.05,3.0,3.75,4.6,5.5];
   CL.forEach((c,ci)=>{const n=4+Math.floor(rand(0,4));for(let i=0;i<n;i++){const big=i===0,a=c+rand(-.16,.16)*(big?.3:1),k=big?rand(1.02,1.1):rand(.97,1.16),[x,z]=onRim(a,k),s=big?rand(.6,.95):i<3?rand(.28,.48):rand(.12,.22);
-    const r=an(om(pick(rockG),Math.random()<.22?mossM:pick(rockM),x,GY+bedY(k)+s*.22,z),a,k);r.scale.set(s*rand(1,1.45),s*rand(.5,.75),s*rand(.9,1.3));r.rotation.set(rand(0,.3),rand(0,6.28),rand(0,.3));if(k>1.02)OUT.foot.push([x,z,s*1.9,1]);}});
+    const r=an(om(pick(rockG),Math.random()<.22?mossM:pick(rockM),x,GY+bk(x,z)+s*.22,z),a,k);r.scale.set(s*rand(1,1.45),s*rand(.5,.75),s*rand(.9,1.3));r.rotation.set(rand(0,.3),rand(0,6.28),rand(0,.3));if(k>1.02)OUT.foot.push([x,z,s*1.9,1]);}});
   for(let i=0;i<14;i++){const a=rand(0,6.28),k=rand(1.04,1.2),[x,z]=onRim(a,k),s=rand(.08,.16);const r=an(om(rockG[1],pick(rockM),x,GY+.03,z),a,k);r.scale.set(s*1.3,s*.45,s);r.rotation.y=rand(0,6.28);}
   // 小木栈桥：从岸上伸进水里
   {const pw=std(0xb9895f,{roughness:.85}),pd=std(0x7a5a43,{roughness:.9}),g=new THREE.Group();const [x0,z0]=onRim(PIER_A,1.16),[x1,z1]=onRim(PIER_A,.8);
     g.position.set(x0,GY,z0);g.rotation.y=Math.atan2(x1-x0,z1-z0);scene.add(g);const L=Math.hypot(x1-x0,z1-z0);
     for(let i=0;i<Math.floor(L/.3);i++){const b=om(RBox(1.2,.06,.26,.02),i%3===1?pd:pw,rand(-.02,.02),.22,.2+i*.3,g);b.rotation.y=rand(-.02,.02);}
     [[-.52,.3],[.52,.3],[-.52,L-.15],[.52,L-.15],[-.52,L*.55],[.52,L*.55]].forEach(([x,z])=>{const b=bedY(lerp(1.16,.8,z/L))-1.4;/* 桩子往下多埋一截，湖挖小了也不会悬空 */om(new THREE.CylinderGeometry(.06,.07,.3-b,8),pd,x,(.3+b)/2,z,g);});
-    g.traverse(o=>an(o,PIER_A,1.16));OUT.obst.push({x:x0,z:z0,r:.6,pier:[PIER_A,1.16]});}
+    g.traverse(o=>an(o,PIER_A,1.16,1));OUT.pierAx={x:x0,z:z0,dx:(x1-x0)/L,dz:(z1-z0)/L,L};OUT.obst.push({x:x0,z:z0,r:.6,pier:true});}
   // 荷叶：三片聚在一起的叶丛，大小、深浅不一，部分开花
   const padMs=[0x6fb46b,0x5fa65f,0x7fbf72].map(c=>std(c,{roughness:.7,side:THREE.DoubleSide})),petalM=std(0xffa8c8,{roughness:.6}),petalM2=std(0xffd0e0,{roughness:.6});
   [[.6,.62],[2.75,.7],[5.05,.6]].forEach(([ca,ck])=>{const n=6+Math.floor(rand(0,5));for(let i=0;i<n;i++){const a=ca+rand(-.28,.28),k=clamp(ck+rand(-.18,.2),.3,.86),[x,z]=onRim(a,k);
@@ -1375,7 +1467,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
       om(new THREE.SphereGeometry(.045,8,6),std(0xffe27a),0,.12,0,f);f.traverse(o=>{if(o.isMesh)OUT.padM.push(an(o,a,k));});}}});
   // 芦苇：挨着石头堆长，丛的大小不一
   const reedM=std(0x7aa85a,{roughness:1}),reedM2=std(0x93b866,{roughness:1}),catM=std(0x7a5236,{roughness:.9});
-  [[.42,14],[1.3,7],[3.25,11],[4.35,6],[5.75,16]].forEach(([a0,cnt])=>{for(let j=0;j<cnt;j++){const a=a0+rand(-.12,.12),rk=rand(.93,1.05),by=bedY(rk),[x,z]=onRim(a,rk),h=rand(.7,1.9),
+  [[.42,14],[1.3,7],[3.25,11],[4.35,6],[5.75,16]].forEach(([a0,cnt])=>{for(let j=0;j<cnt;j++){const a=a0+rand(-.12,.12),rk=rand(.93,1.05),[x,z]=onRim(a,rk),by=bk(x,z),h=rand(.7,1.9),
       r=om(new THREE.CylinderGeometry(.012,.024,h-by,5),Math.random()<.5?reedM:reedM2,x,GY+(h+by)/2,z);an(r,a,rk);r.rotation.set(rand(-.15,.15),0,rand(-.15,.15));if(h>1.1)OUT.reedTips.push(V3(x+r.rotation.z*-h*.5,GY+h*.98,z+r.rotation.x*h*.5));
       if(Math.random()<.35)an(om(new THREE.CapsuleGeometry(.04,.2,4,8),catM,x+r.rotation.z*-h*.5,GY+h-.05,z+r.rotation.x*h*.5),a,rk);}});
   // 岸边小草丛（实例化，一个 draw call）
@@ -1566,35 +1658,38 @@ function decorLoad(list){for(const it of DECOR.items.slice())decorRemove(it);for
 function decorChanged(){try{saveGame();}catch(e){}}
 // 能放的地方：院子草地（不进屋、不下湖、别离太远），也别和别的摆件叠在一起
 function decorOk(k,x,z,self){const r=decorRad(k);if(Math.hypot(x-8,z)>60)return false;
-  if(x>HOUSE.x0-r-.2&&x<HOUSE.x1+r+.2&&z>HOUSE.z0-r-.2&&z<HOUSE.z1+r+.2)return false;if(lakeK(x,z)<1.16+r*.12)return false;
+  if(x>HOUSE.x0-r-.2&&x<HOUSE.x1+r+.2&&z>HOUSE.z0-r-.2&&z<HOUSE.z1+r+.2)return false;if(lakeK(x,z)<1.07+r*.1)return false;/* 离水边半米多就行，小岛上也摆得下路灯、长椅 */
   for(const it of DECOR.items){if(it===self)continue;if(Math.hypot(it.x-x,it.z-z)<decorRad(it.k)*.6+r*.6)return false;}return true;}
 function decorSelect(it){DECOR.sel=it;decorRing.visible=!!it;if(it){const r=decorRad(it.k)+.35;decorRing.scale.setScalar(r);decorRing.position.set(it.x,GY+.04,it.z);}}
 /* ---------- 挖池塘 / 填池塘：按住在岸边刷，岸线跟着笔刷走 ---------- */
 const pondTool=()=>mode==='decor'&&(DECOR.tool==='dig'||DECOR.tool==='fill');
 const pondRing=new THREE.Mesh(new THREE.RingGeometry(.955,1,72),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false,depthTest:false}));pondRing.rotation.x=-Math.PI/2;pondRing.visible=false;pondRing.renderOrder=6;scene.add(pondRing);OUT.pondRing=pondRing;
 /* 鼠标划得比挖得快，所以把划过的路记下来（tr），一点一点沿着挖过去；松手后剩下的路也挖完 */
-const PB={tr:[],up:false,t:0,fx:0,idle:0,told:false,ch:false};
-/* 笔刷离岸线够不够近：够近按下去就是挖，远了还是转视角 */
-function pondRim(gp){let b=null,bd=1e9;for(let i=0;i<96;i++){const [x,z]=POND.at(i/96*Math.PI*2,1),d=Math.hypot(x-gp.x,z-gp.z);if(d<bd){bd=d;b=V3(x,GY,z);}}return {p:b,d:bd};}
-const pondNear=gp=>!!gp&&pondRim(gp).d<POND.B+1.3;
-function pondBegin(gp){pondEnd();POND.on=true;PB.told=false;PB.idle=0;PB.ch=false;PB.t=performance.now();POND.limits();PB.up=PB.hit=false;const q=pondRim(gp);if(q.d>POND.B*.85){/* 差一点没碰到水边：先从最近的岸线起笔 */PB.tr=[q.p];pondMove(gp);}else PB.tr=[gp.clone()];}
-function pondMove(gp){const T=PB.tr,l=T[T.length-1],d=Math.hypot(gp.x-l.x,gp.z-l.z);if(d<.05)return;if(T.length===1&&d<.3)l.copy(gp);else{const n=Math.min(40,Math.ceil(d/.35)),x=l.x,z=l.z;for(let i=1;i<=n;i++)T.push(V3(lerp(x,gp.x,i/n),GY,lerp(z,gp.z,i/n)));}}
-function pondReset(quiet){POND.tab.set(POND.def);POND.apply(true);FLAGS.pond=POND.seen='p0';if(!quiet)decorChanged();}
-function pondEnd(){if(!POND.on)return;POND.on=false;PB.tr=[];if(!PB.ch)return;POND.apply(true);POND.save();ripple(lakeAt(0,.3).x,lakeAt(0,.3).z,.8);
-  if(!FLAGS.pondDug){FLAGS.pondDug=1;diary('动手改了池塘的形状');}}
-function pondTick(){const n=performance.now(),dt=Math.min(.05,(n-PB.t)/1000),T=PB.tr,dig=DECOR.tool==='dig';PB.t=n;if(dt<=0)return;
-  let q,gp;for(let i=0;i<30;i++){gp=T[0];q=POND.paint(gp.x,gp.z,dig,dt);if(q===1||T.length<2)break;T.shift();}
-  if(q===1&&T.length>10)T.shift();/* 落后太多就快一点 */
-  if(PB.up&&q!==1){pondEnd();return;}
-  if(q===1){PB.idle=0;PB.ch=true;PB.fx-=dt;if(PB.fx<=0){PB.fx=.16;const a=rand(0,6.28),d=rand(.3,1)*POND.B,x=gp.x+Math.sin(a)*d,z=gp.z+Math.cos(a)*d;fx('dust',V3(x,GY+.15,z));if(lakeK(x,z)<.95)ripple(x,z,.5);if(Sound.on)Sound.tone(rand(90,150),60,.07,'triangle',.05);}}
-  else{PB.idle+=dt;if(q===2)PB.hit=true;const land=lakeK(gp.x,gp.z)>1.03;
-    if(PB.idle>.7&&!PB.told&&(!PB.ch||land&&dig)){PB.told=true;toast(!PB.hit&&!PB.ch?(dig?'🌊 从水边开始往外挖':'🌱 从岸边开始往水里填'):dig?(land?'🌳 前面有东西挡着，挖不过去了':'🌊 这里已经是水了，往岸边挪一挪'):land?'🌱 这里已经是岸了，往水里挪一挪':'🌱 再填池塘就没了');}}}
-function decorSetTool(t){pondEnd();DECOR.tool=t;pondRing.visible=false;if(pondTool())hintShow('pond');if(DECOR.ghost){scene.remove(DECOR.ghost);DECOR.ghost=null;}
+const PB={tr:[],p:null,r:0,up:false,t:0,fx:0,idle:0,told:false,ch:false,stop:false,n0:[0,0]};
+/* 按在这儿有没有活干：挖 = 笔刷里有能挖的地，填 = 笔刷里有水。没活干就还是转视角 */
+function pondNear(gp){if(!gp)return false;const dig=DECOR.tool==='dig',B=POND.B,at=(x,z)=>{const i=Math.round((x-POND.X0)/POND.D),j=Math.round((z-POND.Z0)/POND.D);if(i<1||j<1||i>POND.NX-2||j>POND.NZ-2)return false;const k=j*POND.NX+i;return dig?POND.phi[k]>0&&POND.lim[k]>.15:POND.phi[k]<0;};
+  if(at(gp.x,gp.z))return true;for(let i=0;i<16;i++){const a=i*.3927,q=i%2?.9:.5;if(at(gp.x+Math.cos(a)*B*q,gp.z+Math.sin(a)*B*q))return true;}return false;}
+function pondBegin(gp){pondEnd();POND.start();Object.assign(PB,{tr:[],p:gp.clone(),r:.2,up:false,t:performance.now(),idle:0,told:false,ch:false,stop:false,n0:[POND.comps.length,POND.isles.length]});}
+function pondMove(gp){const T=PB.tr,l=T[T.length-1]||PB.p,d=Math.hypot(gp.x-l.x,gp.z-l.z);if(d>.05&&!PB.stop)T.push(gp.clone());}
+function pondReset(quiet){pondEnd();POND.reset();if(!quiet)decorChanged();}
+function pondEnd(){if(!POND.on)return;POND.on=false;PB.tr=[];if(!PB.ch)return;const s=POND.finish();POND.custom=true;POND.apply(true);FLAGS.pond=POND.seen=s;const v=lakePick(POND.comp(PB.p.x,PB.p.z)||POND.big,.9);ripple(v.x,v.z,.8);
+  const [c,q]=PB.n0;if(POND.comps.length>c&&!FLAGS.pondNew){FLAGS.pondNew=1;diary('院子里多了一片水，是新挖的池塘');}else if(POND.isles.length>q&&!FLAGS.pondIsle){FLAGS.pondIsle=1;diary('池塘中间堆出了一座小岛');}else if(!FLAGS.pondDug){FLAGS.pondDug=1;diary('动手改了池塘的形状');}decorChanged();}
+/* 圆从小长到笔刷那么大，再沿着鼠标走过的路推过去；松手后剩下的路也走完，所以点一下就是一个整圆 */
+function pondTick(){const n=performance.now(),dt=Math.min(.05,(n-PB.t)/1000),T=PB.tr,dig=DECOR.tool==='dig',B=POND.B;PB.t=n;if(dt<=0)return;if(PB.stop){if(PB.up)pondEnd();return;}
+  PB.r=PB.r<B?Math.min(B,PB.r+dt*B/.32):Math.max(B,PB.r-dt*3);let box=null;const p=PB.p,cut=()=>{const b=POND.brush(p.x,p.z,PB.r,dig);if(b)box=box?[Math.min(b[0],box[0]),Math.max(b[1],box[1]),Math.min(b[2],box[2]),Math.max(b[3],box[3])]:b;};cut();
+  let L=0,q=p;for(const t of T){L+=Math.hypot(t.x-q.x,t.z-q.z);q=t;}let go=Math.max(6*dt,L*dt/.3);
+  while(go>0&&T.length){const t=T[0],d=Math.hypot(t.x-p.x,t.z-p.z),m=Math.min(d,go,B*.16+.04);if(d>1e-4){p.x+=(t.x-p.x)/d*m;p.z+=(t.z-p.z)/d*m;}go-=Math.max(m,.01);if(d-m<.01)T.shift();cut();}
+  if(box){POND.apply(false,POND.grow8(box));
+    if(!dig&&!POND.enough()){POND.undo();POND.apply(false);PB.stop=true;PB.tr=[];toast('🦆 得给鸭子和鱼留一片水');}
+    else{if(!dig)POND.keep();PB.ch=true;PB.idle=0;PB.fx-=dt;if(PB.fx<=0){PB.fx=.16;const a=rand(0,6.28),d=rand(.3,1)*B,x=p.x+Math.sin(a)*d,z=p.z+Math.cos(a)*d;fx('dust',V3(x,GY+.15,z));if(lakeK(x,z)<.95)ripple(x,z,.5);if(Sound.on)Sound.tone(rand(90,150),60,.07,'triangle',.05);}}}
+  else{PB.idle+=dt;if(dig&&!PB.told&&PB.idle>.6&&lakeK(p.x,p.z)>1.03){PB.told=true;toast('🌳 这里挨着房子、小路、树或者摆件，挖不了');}}
+  if(PB.up&&!T.length&&PB.r>=B)pondEnd();}
+function decorSetTool(t){pondEnd();DECOR.tool=t;pondRing.visible=false;if(pondTool()){hintShow('pond');POND.limits();}if(DECOR.ghost){scene.remove(DECOR.ghost);DECOR.ghost=null;}
   if(DECOR_KINDS[t]){const g=decorMake(t,Math.floor(Math.random()*1e9));g.traverse(o=>{if(o.isMesh&&o.material!==decorHitMat&&o.material!==decorGlowMat&&o.material!==OUT.treeFoot.material){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.55;o.material.depthWrite=false;o.castShadow=false;}});
     g.rotation.y=DECOR.ghostRot;g.visible=false;DECOR.ghost=g;scene.add(g);decorSelect(null);}
   document.querySelectorAll('#decorBar [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));setCursor();}
 function decorGhostTint(ok){DECOR.ghost.traverse(o=>{if(o.isMesh&&o.material.transparent&&o.material.emissive){o.material.emissive.setHex(ok?0x000000:0xff3b30);o.material.emissiveIntensity=ok?0:.6;}});}
-function decorRotate(d){if(pondTool()){POND.B=clamp(POND.B+d*.35,.9,3.4);pondRing.scale.setScalar(POND.B);return;}const step=d*Math.PI/4;if(DECOR.ghost){DECOR.ghostRot+=step;DECOR.ghost.rotation.y=DECOR.ghostRot;}else if(DECOR.sel){decorMove(DECOR.sel,DECOR.sel.x,DECOR.sel.z,DECOR.sel.r+step);decorChanged();}}
+function decorRotate(d){if(pondTool()){POND.B=clamp(POND.B+d*.35,1,3.4);pondRing.scale.setScalar(POND.B);return;}const step=d*Math.PI/4;if(DECOR.ghost){DECOR.ghostRot+=step;DECOR.ghost.rotation.y=DECOR.ghostRot;}else if(DECOR.sel){decorMove(DECOR.sel,DECOR.sel.x,DECOR.sel.z,DECOR.sel.r+step);decorChanged();}}
 // 院子里离屋子近的立体物件（灌木、路灯、长椅、岸边石头、芦苇…）投真实阴影；平的（水面、荷叶、草地）不投
 for(const m of OUT.meshes||[]){const g=m.geometry.type;if(['ShapeGeometry','CircleGeometry','PlaneGeometry','RingGeometry'].includes(g))continue;
   const wp=m.getWorldPosition(V3());if(Math.hypot(wp.x-13,wp.z-2)<42&&wp.y<8)m.castShadow=true;}
@@ -1614,7 +1709,7 @@ function mergeStatic(list,skip,parent=scene){const groups=new Map(),moving=new S
     const geos=ms.map(m=>{m.updateWorldMatrix(true,false);let g=m.geometry.clone();for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);
       if(!g.attributes.normal)g.computeVertexNormals();if(!g.attributes.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));if(!g.index)g=mergeVertices(g,1e-4);/* 圆角盒子等是散的三角形，焊起来 */g.applyMatrix4(m.matrixWorld);
       if(bake){const n=g.attributes.position.count,a=new Float32Array(n*3),c=m.material.color;for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b;}g.setAttribute('color',new THREE.BufferAttribute(a,3));}return g;});
-    const merged=mergeGeometries(geos,false);if(!merged)continue;let av=0;const ancR=[];ms.forEach((m,i)=>{const n=geos[i].attributes.position.count,q=m.userData.anc;if(q)ancR.push([av,n,q[0],q[1]]);av+=n;});geos.forEach(g=>g.dispose());
+    const merged=mergeGeometries(geos,false);if(!merged)continue;let av=0;const ancR=[];ms.forEach((m,i)=>{const n=geos[i].attributes.position.count,q=m.userData.anc;if(q)ancR.push([av,n,q[0],q[1],q[2]]);av+=n;});geos.forEach(g=>g.dispose());
     let mt;if(bake){const k=matKey(m0,true);mt=MAT_BAKED.get(k);if(!mt){mt=m0.clone();mt.color.setRGB(1,1,1);mt.vertexColors=true;MAT_BAKED.set(k,mt);}}else{const k=matKey(m0);mt=MAT_SHARED.get(k);if(!mt)MAT_SHARED.set(k,mt=m0);}
     const mm=new THREE.Mesh(merged,mt);mm.castShadow=ms[0].castShadow;mm.receiveShadow=ms[0].receiveShadow;mm.renderOrder=ms[0].renderOrder;if(ancR.length)mm.userData.ancR=ancR;parent.add(mm);
     for(const m of ms){m.parent.remove(m);n0++;}made++;}
@@ -1623,14 +1718,13 @@ function mergeStatic(list,skip,parent=scene){const groups=new Map(),moving=new S
 {const g=new THREE.Group();scene.add(g);mergeStatic(OUT.padM,[],g);for(const m of g.children){m.material=m.material.clone();m.material.onBeforeCompile=sh=>{Object.assign(sh.uniforms,WAVE_U);sh.vertexShader=WAVE_GLSL+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.y+=pondWave(position.xz).x+simH(position.xz);');};m.material.customProgramCacheKey=()=>'pondFloat';m.castShadow=true;m.receiveShadow=true;}}
 OUT.mergeInfo=mergeStatic(OUT.meshes||[],OUT.floaties.map(f=>f.m));
 {const cm=[];for(const t of CAFE_TOP)t.traverse(o=>{if(o.isMesh)cm.push(o);});OUT.mergeCafe=mergeStatic(cm,[pompom,clockH,clockM,fishPic,...beds.map(b=>b.pad)]);}
-for(const o of [OUT.shore]){o.material.defines.WX_SURF='';}
 OUT.treeMats[0].defines.WX_TREE='.035';OUT.treeMats[1].defines.WX_TREE='.1';
 wxSurf(scene,o=>OUT.floaties.some(f=>f.m===o)||(o.isMesh&&!o.isInstancedMesh&&(()=>{o.updateWorldMatrix(true,false);if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();const c=o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);return Math.abs(c.x)<11&&Math.abs(c.z)<8;})()));
 /* ---------- 院子：宠物能出门的区域（屋前 + 屋右，绕开湖和障碍物；屋后是恐龙的地盘，不去） ---------- */
 const YARD={x0:-11,x1:44,z0:-15.5,z1:25},HOUSE={x0:-11.35,x1:11.35,z0:-8.35,z1:8.35};
 const inHouse=(x,z)=>x>HOUSE.x0&&x<HOUSE.x1&&z>HOUSE.z0&&z<HOUSE.z1;
 // 湖的"归一化半径"：<1 在水里，1.04~1.14 是岸边石头
-function lakeK(x,z){const P=OUT.pond;if(!P)return 99;const dx=(x-P.c.x)/P.r[0],dz=(z-P.c.z)/P.r[1],q=Math.hypot(dx,dz),r=P.R(Math.atan2(dz,dx));return q<=r?q/r:1+q-r;}
+function lakeK(x,z){return POND.ks(x,z);}
 /* 有厚度的雪层：一张细网格，高度 = 积雪量 − 噪声，低的地方沉在草地下面（草地画在它后面，自然露出来）；积雪越多盖得越满、越厚，脚会陷进去。
    湖和屋子那里压下去，外圈压下去交给草地自己变白 */
 const SNOWL=(()=>{const X0=-36,Z0=-34,W=96,H=80,nx=192,nz=160,g=new THREE.BufferGeometry(),n=(nx+1)*(nz+1),pos=new Float32Array(n*3),nor=new Float32Array(n*3),uv=new Float32Array(n*2),R=new Float32Array(n),M=new Float32Array(n),M0=new Float32Array(n),idx=[];
@@ -1645,8 +1739,24 @@ const SNOWL=(()=>{const X0=-36,Z0=-34,W=96,H=80,nx=192,nz=160,g=new THREE.Buffer
       for(let k=0;k<n;k++){let m=M[k];for(const f of F){const d=Math.hypot(pos[k*3]-f.x,pos[k*3+2]-f.z);if(d<2.4)m*=THREE.MathUtils.smoothstep(d,1.1,2.4);}let y=(v*1.6-R[k])*A-(1-m)*.65;/* 菜园里的雪压低一点，木框和菜露得出来 */for(const f of Y){const dx=pos[k*3]-f.x,dz=pos[k*3+2]-f.z,c=Math.cos(f.r),q=Math.sin(f.r),e=Math.max(Math.abs(dx*c-dz*q)-5,Math.abs(dx*q+dz*c)-2.6);if(e<1.5)y=Math.min(y,.07+Math.max(0,e)*.3);}pos[k*3+1]=y;}g.attributes.position.needsUpdate=true;},
     /* 这一点的雪面比草地高多少 */
     at(x,z){if(!mesh.visible)return 0;const u=(x-X0)/W*nx,t=(z-Z0)/H*nz;if(u<0||t<0||u>=nx||t>=nz)return 0;const i=Math.floor(u),j=Math.floor(t),a=u-i,b=t-j,k=j*(nx+1)+i,y=q=>pos[q*3+1];return Math.max(0,(y(k)*(1-a)+y(k+1)*a)*(1-b)+(y(k+nx+1)*(1-a)+y(k+nx+2)*a)*b);}};})();
+/* 默认那片湖里的点，只在搭布景时用；运行中一律用下面几个 */
 function lakeAt(a,k){const q=POND.at(a,k);return V3(q[0],0,q[1]);}
-function lakeAngle(x,z){const P=OUT.pond;return Math.atan2((z-P.c.z)/P.r[1],(x-P.c.x)/P.r[0]);}
+/* 从 (x,z) 顺着坡走到 K=k 的地方 */
+function lakeTo(x,z,k){const q=POND.proj(x,z,k);return V3(q[0],0,q[1]);}
+/* 跟 p 同一片水里随便挑一个能直着游过去的点；o 是位置，也可以直接给一片水 */
+function lakePick(o,k=.78){const c=o.nodes?o:POND.comp(o.x,o.z)||POND.big;if(!c)return V3(o.x,0,o.z);const m=Math.max(k,c.dk+.03);let b=null;for(let i=0;i<24;i++){const n=c.nodes[Math.floor(Math.random()*c.nodes.length)];if(POND.K[n]>m)continue;const v=POND.node(n);if(o.nodes||navSeg(2,o.x,o.z,v.x,v.z,0))return v;b=b||v;}return b||V3(c.x,0,c.z);}
+/* 所有水面里随便一个点 */
+function lakeAny(k=.95){const W=POND.wet;for(let i=0;i<8;i++){const n=W[Math.floor(Math.random()*W.length)];if(n!=null&&POND.K[n]<=k){const v=POND.node(n);v.x+=rand(-.12,.12);v.z+=rand(-.12,.12);return v;}}return W.length?POND.node(W[0]):V3(25.5,0,1.2);}
+/* 这一片水的中间 */
+const lakeMid=p=>{const c=POND.comp(p.x,p.z)||POND.big;return c||OUT.pond.c;};
+/* 院子被水隔成几块：每半米一个点，能走通的连成一块，main 是门口那块。岛上、被水沟隔开的地方是别的编号，0 = 站不住脚 */
+const LAND={c:.5,W:Math.floor((YARD.x1-YARD.x0)/.5)+1,H:Math.floor((YARD.z1-YARD.z0)/.5)+1,id:null,main:1,sig:'',t:-1e9,
+  sync(){const n=performance.now();if(this.id&&n-this.t<900&&this.ver===POND.ver)return;this.t=n;let q=0;for(const o of OUT.obst)q+=o.x*3.1+o.z*7.7+o.r;const sg=POND.ver+'|'+OUT.obst.length+'|'+q.toFixed(2);this.ver=POND.ver;if(sg===this.sig)return;this.sig=sg;
+    const {W,H,c}=this,N=W*H,id=this.id||(this.id=new Int16Array(N)),st=[];for(let j=0,k=0;j<H;j++)for(let i=0;i<W;i++,k++)id[k]=yardFree(YARD.x0+i*c,YARD.z0+j*c,.38)?-1:0;let n2=0;for(let s=0;s<N;s++){if(id[s]!==-1)continue;id[s]=++n2;st.push(s);while(st.length){const k=st.pop(),i=k%W;for(const v of [i?k-1:-1,i<W-1?k+1:-1,k-W,k+W])if(v>=0&&v<N&&id[v]===-1){id[v]=n2;st.push(v);}}}this.main=1;this.main=this.at0(2.6,11.4)||1;this.n=n2;
+    /* 不挨着水的小块（被训练器材、灌木围住的角落）不是岛，还算在大院子里，不然里面的狗会原地「跳水」 */if(n2>1){const w=new Uint8Array(n2+1);for(let j=0,k=0;j<H;j++)for(let i=0;i<W;i++,k++)if(id[k]&&!w[id[k]]&&POND.ks(YARD.x0+i*c,YARD.z0+j*c)<1.5)w[id[k]]=1;for(let k=0;k<N;k++)if(id[k]&&!w[id[k]])id[k]=this.main;}},
+  at0(x,z){const i0=Math.round((x-YARD.x0)/this.c),j0=Math.round((z-YARD.z0)/this.c);let b=0,bd=9;for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){const i=i0+di,j=j0+dj;if(i<0||j<0||i>=this.W||j>=this.H)continue;const v=this.id[j*this.W+i],d=di*di+dj*dj;if(v&&d<bd){bd=d;b=v;}}return b;},
+  at(x,z){this.sync();return this.at0(x,z);},
+  same(p,x,z){const a=this.at(x,z),b=this.at0(p.x,p.z);return !a||a===(b||this.main);}};
 function yardFree(x,z,rad){
   if(z<-9+rad&&x<17)return false;/* 屋后还是恐龙的地盘 */
   if(x<YARD.x0+rad||x>YARD.x1-rad||z<YARD.z0+rad||z>YARD.z1-rad)return false;
@@ -1654,7 +1764,7 @@ function yardFree(x,z,rad){
   if(lakeK(x,z)<1.22)return false;
   for(const o of OUT.obst)if(Math.hypot(x-o.x,z-o.z)<o.r+rad)return false;return true;}
 function yardPoint(near,maxD,rad){for(let i=0;i<80;i++){let x,z;if(near){const a=rand(0,6.28),d=rand(1.5,maxD);x=near.x+Math.sin(a)*d;z=near.z+Math.cos(a)*d;}else{x=rand(YARD.x0,YARD.x1);z=rand(YARD.z0,YARD.z1);}
-  if(yardFree(x,z,rad))return V3(x,GY,z);}return V3(6,GY,11.5);}
+  if(yardFree(x,z,rad)&&LAND.at(x,z)===((near&&LAND.at0(near.x,near.z))||LAND.main))return V3(x,GY,z);}return near?V3(near.x,GY,near.z):V3(6,GY,11.5);}
 // 出入口：屋前踏脚石那里、屋子右边；in 在屋里地板上，out 在草地上
 /* 屋前的 in 点别放在 (2.6,7.2)：那儿有盆绿植，宠物会一直往花盆里挤、出不了门 */
 const DOORS=[{in:V3(1.3,0,7.0),out:V3(2.6,GY,10.3)},{in:V3(10.2,0,1.2),out:V3(12.7,GY,1.2)}];
@@ -1663,11 +1773,12 @@ const YARD_WP=[[-8,11.8],[-2,11.8],[2.6,11.4],[7,11.8],[11.6,11.9],[13.7,10.2],[
 function yardSegFree(a,b,rad){const n=Math.max(2,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.4));for(let i=1;i<n;i++){const t=i/n;if(!yardFree(lerp(a.x,b.x,t),lerp(a.z,b.z,t),rad))return false;}return true;}
 function yardRoute(from,goal,rad){
   if(yardSegFree(from,goal,rad))return goal;
-  const W=(POND.wp?[...YARD_WP,...POND.wp]:YARD_WP).filter(w=>yardFree(w.x,w.z,rad)),L=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);let best=null,bl=1e9;
+  const W=YARD_WP.filter(w=>yardFree(w.x,w.z,rad)),L=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);let best=null,bl=1e9;
   for(const w of W)if(yardSegFree(from,w,rad)&&yardSegFree(w,goal,rad)){const l=L(from,w)+L(w,goal);if(l<bl){bl=l;best=w;}}
   if(best)return best;
   for(const w of W)if(yardSegFree(from,w,rad))for(const v of W)if(v!==w&&yardSegFree(w,v,rad)&&yardSegFree(v,goal,rad)){const l=L(from,w)+L(w,v)+L(v,goal);if(l<bl){bl=l;best=w;}}
   if(best)return best;
+  if(POND.custom)return goal;/* 自己挖过池塘：剩下的交给 moveTo 里的格子寻路 */
   for(const w of W)if(yardSegFree(from,w,rad)){const l=L(w,goal);if(l<bl){bl=l;best=w;}}// 实在不行：先去离目标最近的能直达的路点
   return best||goal;}
 const nearestDoor=(p,key)=>DOORS.reduce((a,d)=>Math.hypot(d[key].x-p.x,d[key].z-p.z)<Math.hypot(a[key].x-p.x,a[key].z-p.z)?d:a);
@@ -1959,11 +2070,11 @@ function updLife(dt,T){
     for(const b of LIFE.birdList){b.b.position.copy(b.off);b.b.position.y+=Math.sin(T*1.5+b.ph)*.3;const f=Math.sin(T*9+b.ph)*.7;b.wl.rotation.z=f;b.wr.rotation.z=-f;}
     if(LIFE.birdU>=1){LIFE.birds.visible=false;LIFE.birdT=rand(40,100);}}
   // 鱼跳
-  for(const f of LIFE.koi){const p=f.g.position;if(!f.tgt||Math.hypot(f.tgt.x-p.x,f.tgt.z-p.z)<.5)f.tgt=lakeAt(rand(0,6.28),Math.sqrt(Math.random())*.72);
-    const dog=pets.find(q=>q.swimming&&Math.hypot(q.pos.x-p.x,q.pos.z-p.z)<2.2);if(dog&&!f.run){f.run=1.6;const a=Math.atan2(p.x-dog.pos.x,p.z-dog.pos.z),q={x:p.x+Math.sin(a)*4,z:p.z+Math.cos(a)*4};f.tgt=lakeK(q.x,q.z)<.75?q:lakeAt(lakeAngle(p.x,p.z)+1.2,.6);}if(f.run)f.run=Math.max(0,f.run-dt);
-    f.sp=damp(f.sp,f.run?1.7:.28+.14*Math.sin(T*.4+f.ph),3,dt);f.head=dampA(f.head,Math.atan2(f.tgt.x-p.x,f.tgt.z-p.z),f.run?5:1.1,dt);p.x+=Math.sin(f.head)*f.sp*dt;p.z+=Math.cos(f.head)*f.sp*dt;if(lakeK(p.x,p.z)>.88){const q=lakeAt(lakeAngle(p.x,p.z),.88);p.x=q.x;p.z=q.z;if(!f.run&&Math.random()<dt*1.5)f.tgt=null;}{const y=Math.max(WATER_Y-f.d-.06*Math.sin(T*.5+f.ph),GY+bedY(lakeK(p.x,p.z))+.22);p.y=damp(p.y,Math.min(y,WATER_Y-.2),2,dt);}/* 游到浅处就浮上来，不钻泥里 */
+  for(const f of LIFE.koi){const p=f.g.position;if(!f.tgt||Math.hypot(f.tgt.x-p.x,f.tgt.z-p.z)<.5)f.tgt=lakePick(p,.76);
+    const dog=pets.find(q=>q.swimming&&Math.hypot(q.pos.x-p.x,q.pos.z-p.z)<2.2);if(dog&&!f.run){f.run=1.6;const a=Math.atan2(p.x-dog.pos.x,p.z-dog.pos.z),q={x:p.x+Math.sin(a)*4,z:p.z+Math.cos(a)*4};f.tgt=lakeK(q.x,q.z)<.75&&navSeg(2,p.x,p.z,q.x,q.z,0)?q:lakePick(p,.8);}if(f.run)f.run=Math.max(0,f.run-dt);
+    f.sp=damp(f.sp,f.run?1.7:.28+.14*Math.sin(T*.4+f.ph),3,dt);f.head=dampA(f.head,Math.atan2(f.tgt.x-p.x,f.tgt.z-p.z),f.run?5:1.1,dt);p.x+=Math.sin(f.head)*f.sp*dt;p.z+=Math.cos(f.head)*f.sp*dt;if(lakeK(p.x,p.z)>.88){const q=lakeTo(p.x,p.z,.88);p.x=q.x;p.z=q.z;if(!f.run&&Math.random()<dt*1.5)f.tgt=null;}{const y=Math.max(WATER_Y-f.d-.06*Math.sin(T*.5+f.ph),GY+bedY(lakeK(p.x,p.z))+.22);p.y=damp(p.y,Math.min(y,WATER_Y-.2),2,dt);}/* 游到浅处就浮上来，不钻泥里 */
     f.wag=(f.wag||0)+dt*(3+f.sp*9);const w=Math.sin(f.wag);f.tl.rotation.y=w*.5;f.g.rotation.y=f.head-w*.09;}
-  if(!LIFE.jump){LIFE.fishT-=dt;if(LIFE.fishT<=0&&OUT.pond&&(day>.5||Math.random()<.3)){LIFE.fishT=rand(12,35);const a=rand(0,6.28),k=rand(.2,.7),A=lakeAt(a,k),dir=rand(0,6.28),B=V3(A.x+Math.sin(dir)*1.4,0,A.z+Math.cos(dir)*1.4);
+  if(!LIFE.jump){LIFE.fishT-=dt;if(LIFE.fishT<=0&&OUT.pond&&(day>.5||Math.random()<.3)){LIFE.fishT=rand(12,35);const A=lakeAny(.76),dir=rand(0,6.28),B=V3(A.x+Math.sin(dir)*1.4,0,A.z+Math.cos(dir)*1.4);
       if(lakeK(B.x,B.z)<.95){LIFE.jump={A,B,t:0,dir};LIFE.fish.visible=true;ripple(A.x,A.z,.7);const c=Math.random();LIFE.fishBody.material=c<.6?LIFE.fishMats[0]:LIFE.fishMats[2];LIFE.fishPatch.visible=c<.8;if(Sound.on)Sound.tone(420,160,.09,'sine',.08);}}}
   else{const J=LIFE.jump;J.t+=dt/.9;const u=Math.min(1,J.t);LIFE.fish.position.set(lerp(J.A.x,J.B.x,u),WATER_Y+Math.sin(u*Math.PI)*1.1,lerp(J.A.z,J.B.z,u));
     LIFE.fish.rotation.set(-(u-.5)*2.4,J.dir,0);LIFE.fishTail.rotation.y=Math.sin(T*28)*.5;if(u>=1){if(Sound.on)Sound.tone(300,110,.12,'sine',.1);ripple(J.B.x,J.B.z,.9);ripple(J.B.x,J.B.z,.5);LIFE.fish.visible=false;LIFE.jump=null;}}
@@ -2071,24 +2182,24 @@ function visitorTick(dt,T){
   if(v.st==='drink'){headDown=1;v.dt-=dt;if(v.dt<=0){v.st='walk';v.i++;}}
   else if(v.st==='look'){headUp=1;v.dt-=dt;if(v.dt<=0)v.st='walk';}
   else{const tgt=v.pts[v.i];if(!tgt){endVisitor();return;}
-    let tp=tgt;if(tgt.drink!=null){tp=lakeAt(tgt.drink,1.12);}
+    let tp=tgt;if(tgt.drink!=null){if(!tgt.at){const q=POND.at(tgt.drink,1.12);tgt.at=lakeTo(q[0],q[1],1.12);if(Math.abs(lakeK(tgt.at.x,tgt.at.z)-1.12)>.03||Math.hypot(tgt.at.x-q[0],tgt.at.z-q[1])>7){const R=nearest2(POND.rim,p);tgt.at=R?lakeTo(R.x,R.z,1.12):V3(q[0],0,q[1]);}}tp=tgt.at;}
     const dx=tp.x-p.x,dz=tp.z-p.z,d=Math.hypot(dx,dz);
-    if(d<.25){if(tgt.drink!=null){v.st='drink';v.dt=rand(4,7);v.head=Math.atan2(OUT.pond.c.x-p.x,OUT.pond.c.z-p.z);}else v.i++;}
+    if(d<.25){if(tgt.drink!=null){v.st='drink';v.dt=rand(4,7);const w=lakeTo(p.x,p.z,.95);v.head=Math.atan2(w.x-p.x,w.z-p.z);}else v.i++;}
     else{v.head=dampA(v.head,Math.atan2(dx,dz),3,dt);wantSp=V.speed*(v.flee?2.4:1)*Math.min(1,d*.8+.25);}
     v.look-=dt;if(!v.flee&&v.look<=0&&v.kind==='deer'){v.look=rand(6,12);v.st='look';v.dt=rand(1.5,3);}}
-  v.spd=damp(v.spd,wantSp,4,dt);p.x+=Math.sin(v.head)*v.spd*dt;p.z+=Math.cos(v.head)*v.spd*dt;p.y=GY+SNOWL.at(p.x,p.z)*(v.kind==='hedgehog'?.9:.6);m.g.rotation.y=v.head;
+  v.spd=damp(v.spd,wantSp,4,dt);p.x+=Math.sin(v.head)*v.spd*dt;p.z+=Math.cos(v.head)*v.spd*dt;if(lakeK(p.x,p.z)<1.1){const q=lakeTo(p.x,p.z,1.1);p.x=q.x;p.z=q.z;}/* 沿着岸绕过去 */p.y=GY+SNOWL.at(p.x,p.z)*(v.kind==='hedgehog'?.9:.6);m.g.rotation.y=v.head;
   v.ph+=dt*v.spd/V.stride*Math.PI;const run=Math.min(1,v.spd/V.speed);
   for(const L of m.legs)L.L.rotation.x=Math.sin(v.ph+L.o)*.55*run;
   m.b.position.y=Math.abs(Math.sin(v.ph))*.04*run*(v.flee?3:1);
   m.neck.rotation.x=damp(m.neck.rotation.x,headDown*.95-headUp*.25,4,dt);m.tail.rotation.y=Math.sin(T*3)*.2;
-  if(v.st==='drink'&&Math.random()<dt*1.2)ripple(lakeAt(lakeAngle(p.x,p.z),.98).x,lakeAt(lakeAngle(p.x,p.z),.98).z,.35);
+  if(v.st==='drink'&&Math.random()<dt*1.2){const w=lakeTo(p.x,p.z,.975);ripple(w.x,w.z,.35);}
   if(v.t>240)endVisitor();}
 function frogTick(dt,T){const night=nightT>.5;
   for(const f of WILD.frogs){const g=f.g;f.t-=dt;
     if(f.st==='hop'||f.st==='dive'||f.st==='rise'){const H=f.hop;H.u+=dt/H.dur;const u=Math.min(1,H.u);
       g.position.set(lerp(H.a.x,H.b.x,u),lerp(H.a.y,H.b.y,u)+Math.sin(u*Math.PI)*H.h,lerp(H.a.z,H.b.z,u));g.rotation.x=-(u-.5)*.8;
       if(u>=1){g.rotation.x=0;ripple(H.b.x,H.b.z,.45);if(f.st==='dive'){g.visible=false;f.st='under';f.t=rand(5,12);}else{f.st='sit';f.t=rand(4,14);}}continue;}
-    if(f.st==='under'){if(f.t<=0){const pd=pick(OUT.pads);const a=V3(pd.x+rand(-.8,.8),WATER_Y-.1,pd.z+rand(-.8,.8));if(lakeK(a.x,a.z)>.95)continue;
+    if(f.st==='under'){if(f.t<=0&&OUT.pads.length){const pd=pick(OUT.pads);const a=V3(pd.x+rand(-.8,.8),WATER_Y-.1,pd.z+rand(-.8,.8));if(lakeK(a.x,a.z)>.95)continue;
         g.visible=true;f.pad=pd;f.head=Math.atan2(pd.x-a.x,pd.z-a.z);g.rotation.y=f.head;f.hop={a,b:V3(pd.x,WATER_Y+.053,pd.z),u:0,dur:.5,h:.35};f.st='rise';ripple(a.x,a.z,.5);}continue;}
     f.croakT-=dt;const croaking=f.croakT<0&&f.croakT>-1.2;f.throat.scale.setScalar(croaking?.06*(1+.8*Math.abs(Math.sin(T*14))):.04);f.throat.scale.z=croaking?.06:.04;
     if(f.croakT<-1.2){f.croakT=night?rand(3,9):rand(12,30);if(Sound.on&&camera.position.distanceTo(g.position)<70){Sound.tone(190,120,.11,'square',.035);setTimeout(()=>Sound.tone(170,110,.11,'square',.03),180);}ripple(g.position.x,g.position.z,.3);}
@@ -2101,8 +2212,8 @@ function dfTick(dt,T){const on=nightT<.45&&!(WX.kind==='rain'&&WX.p>.3);
     if(d.st==='perch'){for(const w of d.wings)w.rotation.z=w.userData.s*.05;p.copy(d.perch);if(d.t<=0){d.st='fly';d.tgt=null;}continue;}
     if(!d.tgt||(d.st==='hover'&&d.t<=0)){const r=Math.random();
       if(r<.18&&OUT.reedTips.length){d.tgt=pick(OUT.reedTips).clone();d.tgt.y+=.04;d.st='toPerch';}
-      else if(r<.4){const q=lakeAt(rand(0,6.28),rand(.1,.85));d.tgt=V3(q.x,WATER_Y+.06,q.z);d.st='dip';}
-      else{const q=lakeAt(rand(0,6.28),rand(.05,1.15));d.tgt=V3(q.x,GY+rand(.5,1.7),q.z);d.st='dart';}}
+      else if(r<.4){const q=lakeAny(.88);d.tgt=V3(q.x,WATER_Y+.06,q.z);d.st='dip';}
+      else{const q=lakeAny(.95);q.x+=rand(-1.5,1.5);q.z+=rand(-1.5,1.5);d.tgt=V3(q.x,GY+rand(.5,1.7),q.z);d.st='dart';}}
     const dx=d.tgt.x-p.x,dy=d.tgt.y-p.y,dz=d.tgt.z-p.z,dist=Math.hypot(dx,dy,dz);
     if(d.st==='hover'){p.x+=Math.sin(T*7+d.t)*.003;p.y+=Math.sin(T*5.3)*.002;}
     else if(dist<.08){if(d.st==='toPerch'){d.st='perch';d.perch=d.tgt.clone();d.t=rand(3,8);}else if(d.st==='dip'){ripple(p.x,p.z,.3);d.tgt=V3(p.x,GY+rand(.6,1.3),p.z);d.st='dart';}else{d.st='hover';d.t=rand(.6,2.5);}}
@@ -2160,11 +2271,22 @@ const crumbGeo=new THREE.SphereGeometry(.045,6,4),crumbMat=new THREE.MeshStandar
 function quack(f,txt,n=2){if(Sound.on){Sound.tone(640,420,.09,'sawtooth',.05);if(n>1)setTimeout(()=>Sound.tone(600,380,.1,'sawtooth',.05),140);}if(txt)duckSay(f,txt);}
 function duckSay(f,txt){f.bub.textContent=txt;f.bub.classList.add('show');f.sayT=1.8;}
 function duckWet(f){return lakeK(f.m.position.x,f.m.position.z)<1;}
+/* 鸭子去某个地方：直着走得通就直走，不然找路绕开岛、岸、树。land = 可以上岸走 */
+function duckVia(f,t,land){const p=f.m.position,m=land?3:2;if(navSeg(m,p.x,p.z,t.x,t.z,0)){f.nv=null;return t;}let N=f.nv;if(!N||N.m!==m||Math.hypot(N.x-t.x,N.z-t.z)>1||(N.n-=1)<0)N=f.nv={m,x:t.x,z:t.z,n:90,p:navPath(m,p.x,p.z,t.x,t.z,0)};
+  const P=N.p;if(!P)return t;while(P.length>1&&Math.hypot(P[0][0]-p.x,P[0][1]-p.z)<.4)P.shift();return {x:P[0][0],z:P[0][1]};}
+const duckPond=f=>POND.comp(f.m.position.x,f.m.position.z);
+/* 离得最近的下水点 */
+const nearest2=(L,p)=>{let b=null,bd=1e9;for(const o of L){const d=(o.x-p.x)**2+(o.z-p.z)**2;if(d<bd){bd=d;b=o;}}return b;};
+/* 串门：摇摇摆摆上岸，走到另一片水里去；或者上小岛晒会儿太阳 */
+function duckTrek(f,c){const p=f.m.position,R=nearest2(POND.rim.filter(r=>r.c===c),p);if(!R)return false;f.st='trek';f.t=60;f.tc=c.id;f.tv=POND.ver;f.tgt={x:R.wx,z:R.wz};f.isle=false;f.nv=null;return true;}
+function duckIsle(f,I){f.st='trek';f.t=40;f.tc=0;f.tv=POND.ver;f.isle=true;f.nv=null;const a=rand(0,6.28),q=Math.min(1,Math.sqrt(I.area)*.18);f.tgt={x:I.x+Math.cos(a)*q,z:I.z+Math.sin(a)*q};}
 function duckPat(f){if(f.st==='held'||f.st==='fall')return;sxPat(f);f.hopV=2.2;quack(f,pick(['嘎!','嘎嘎~','(•ө•)♡','嘎?']));fx('heart',V3(f.m.position.x,f.m.position.y+.6,f.m.position.z));if(duckWet(f))ripple(f.m.position.x,f.m.position.z,.6);
   if(f.st==='sleep'){f.st='swim';f.t=rand(3,6);}}
 function duckFeed(f){if(f.st==='held'||f.st==='fall')return;f.hopV=1.6;quack(f,pick(['好吃!','嘎~♡','还要还要']),3);fx('heart',V3(f.m.position.x,f.m.position.y+.6,f.m.position.z));fx('crumb',V3(f.m.position.x,f.m.position.y+.4,f.m.position.z));
   if(!FLAGS.duckFed){FLAGS.duckFed=1;diary('第一次喂了湖里的小鸭子');}}
-function throwBread(pt){sxBread(pt);for(let i=0;i<5;i++){const m=new THREE.Mesh(crumbGeo,crumbMat);m.position.set(pt.x+rand(-.5,.5),WATER_Y+.01,pt.z+rand(-.5,.5));scene.add(m);CRUMBS.push({m,t:0,ph:rand(0,6)});}
+function throwBread(pt){sxBread(pt);const w=POND.comp(pt.x,pt.z);
+  /* 这片水里没有鸭子：最近的两只闻着味儿走过来 */if(w&&nightT<.6&&!OUT.floaties.some(f=>duckPond(f)===w||f.st==='trek'&&f.tc===w.id))OUT.floaties.filter(f=>!['held','fall'].includes(f.st)).sort((a,b)=>Math.hypot(a.m.position.x-pt.x,a.m.position.z-pt.z)-Math.hypot(b.m.position.x-pt.x,b.m.position.z-pt.z)).slice(0,2).forEach(f=>{if(duckTrek(f,w))quack(f,'嘎?',2);});
+  for(let i=0;i<5;i++){const m=new THREE.Mesh(crumbGeo,crumbMat);m.position.set(pt.x+rand(-.5,.5),WATER_Y+.01,pt.z+rand(-.5,.5));scene.add(m);CRUMBS.push({m,t:0,ph:rand(0,6),c:w});}
   ripple(pt.x,pt.z,.8);fx('crumb',V3(pt.x,WATER_Y+.3,pt.z));for(const f of OUT.floaties)if(f.st==='sleep'||f.st==='preen'||f.st==='dabble'){f.st='swim';f.t=rand(3,6);}
   if(!FLAGS.duckBread){FLAGS.duckBread=1;toast('🍞 撒了面包屑，鸭子们游过来抢啦');}}
 function updCrumbs(dt){for(let i=CRUMBS.length-1;i>=0;i--){const c=CRUMBS[i];c.t+=dt;c.ph+=dt;c.m.position.y=WATER_Y+.01+Math.sin(c.ph*2)*.01;if(c.t>30){scene.remove(c.m);CRUMBS.splice(i,1);}}}
@@ -2184,49 +2306,60 @@ function duckUpdate(f,dt,T){const p=f.m.position,b=f.b;f.t-=dt;
     if(p.y<=gy){p.y=gy;f.vy=0;f.dropAt=null;if(wet){ripple(p.x,p.z,1);ripple(p.x,p.z,.5);f.st='swim';f.t=rand(2,4);f.tgt=null;quack(f,pick(['嘎!','扑通~','回家咯']));}
       else{f.st='walk';f.tgt=null;quack(f,pick(['嘎?','这是哪','要回湖里']),1);}}}
   else if(f.st==='walk'){/* 岸上：摇摇摆摆走回湖里；挡在屋子前面就先绕到屋角 */
-    const a=lakeAngle(p.x,p.z),sh=lakeAt(a,.75);tgt=sh;
-    if(p.x<HOUSE.x1+1.2&&p.z<HOUSE.z1+1.5&&sh.x>HOUSE.x1)tgt={x:HOUSE.x1+1.6,z:HOUSE.z1+1.8};
-    wantSp=.95;turn=3;if(wet){f.st='swim';f.t=rand(2,4);f.tgt=null;ripple(p.x,p.z,.7);}
+    if(!f.tgt||f.tv!==POND.ver){f.tv=POND.ver;const R=nearest2(POND.rim,p);f.tgt=R?{x:R.wx,z:R.wz}:lakePick(POND.big);}
+    tgt=duckVia(f,f.tgt,1);
+    wantSp=.95;turn=3;if(wet&&lakeK(p.x,p.z)<.97){f.st='swim';f.t=rand(2,4);f.tgt=null;ripple(p.x,p.z,.7);}
     if(Math.random()<dt*.25)quack(f,null,1);}
+  else if(f.st==='trek'){/* 串门 */
+    if(f.tv!==POND.ver||f.t<=0||dog&&!wet){f.st=wet?'swim':'walk';f.t=rand(2,4);f.tgt=null;}
+    else{const c=wet?duckPond(f):null,d=Math.hypot(f.tgt.x-p.x,f.tgt.z-p.z);tgt=duckVia(f,f.tgt,1);wantSp=wet?.7:.95;turn=3;if(Math.random()<dt*.2)quack(f,null,1);
+      if(f.isle?d<.35:c&&c.id===f.tc){f.tgt=null;if(f.isle&&!wet){f.st='bask';f.t=rand(18,40);duckSay(f,pick(['嘎~','歇会儿','晒晒太阳']));}else{f.st='swim';f.t=rand(3,6);ripple(p.x,p.z,.7);}}}}
+  else if(f.st==='bask'){/* 在岛上晒太阳、理毛 */if(nightT<.6){headYaw=Math.sin(T*.7+f.i)*.5+(Math.sin(T*.23+f.i*2)>.2?2.1:0);headPitch=.2;flapK=Math.sin(T*.9+f.i*3)>.985?.5:0;}else{headYaw=2.5;headPitch=.35;if(Math.random()<dt*.15)fx('zzz',V3(p.x,p.y+.5,p.z));}
+    if(wet||(f.t<=0&&nightT<.6)||dog||CRUMBS.length){f.st=wet?'swim':'walk';f.tgt=null;f.t=3;}}
   else{/* 湖里 */
     if(dog&&f.st!=='flee'){f.st='flee';f.t=rand(2,3.5);if(Math.random()<.6)quack(f,pick(['嘎嘎嘎!','别追啦!']),3);}
-    const night=nightT>.6;
+    const night=nightT>.6;let L;
     if(f.st==='flee'){wantSp=1.5;flapK=.45;turn=4;if(dog){const ax=p.x-dog.pos.x,az=p.z-dog.pos.z,l=Math.hypot(ax,az)||1;tgt={x:p.x+ax/l*3,z:p.z+az/l*3};}if(Math.random()<dt*3)ripple(p.x,p.z,.45);if(f.t<=0&&!dog){f.st='swim';f.t=rand(2,4);}}
-    else if(DUCK.ballet>0){const n=OUT.floaties.length,a=f.i/n*6.2832+DUCK.ballet*-.5,k=1.7+.75*Math.sin(DUCK.ballet*1.05),c=OUT.pond.c;tgt={x:c.x+Math.cos(a)*k*1.2,z:c.z+Math.sin(a)*k};const d=Math.hypot(tgt.x-p.x,tgt.z-p.z);wantSp=Math.min(1.7,d*1.5);turn=5;f.st='swim';f.t=rand(1,3);f.tgt=null;flapK=Math.sin(DUCK.ballet*1.05)>.55?.8:0;headYaw=Math.sin(DUCK.ballet*2.1)*.5;if(d<1&&Math.random()<dt*.8)ripple(p.x,p.z,.3);}
-    else if(CRUMBS.length&&!night){let best=null,bd=1e9;for(const c of CRUMBS){const d=Math.hypot(c.m.position.x-p.x,c.m.position.z-p.z);if(d<bd){bd=d;best=c;}}
-      tgt=best.m.position;wantSp=bd>.6?1.1:.4;turn=3.5;f.st='swim';
+    else if(DUCK.ballet>0){const n=OUT.floaties.length,a=f.i/n*6.2832+DUCK.ballet*-.5,k=1.7+.75*Math.sin(DUCK.ballet*1.05),c=lakeMid(p);tgt={x:c.x+Math.cos(a)*k*1.2,z:c.z+Math.sin(a)*k};const d=Math.hypot(tgt.x-p.x,tgt.z-p.z);wantSp=Math.min(1.7,d*1.5);turn=5;f.st='swim';f.t=rand(1,3);f.tgt=null;flapK=Math.sin(DUCK.ballet*1.05)>.55?.8:0;headYaw=Math.sin(DUCK.ballet*2.1)*.5;if(d<1&&Math.random()<dt*.8)ripple(p.x,p.z,.3);}
+    else if(CRUMBS.length&&!night&&(L=CRUMBS.filter(c=>c.c===duckPond(f))).length){let best=null,bd=1e9;for(const c of L){const d=Math.hypot(c.m.position.x-p.x,c.m.position.z-p.z);if(d<bd){bd=d;best=c;}}
+      tgt=duckVia(f,best.m.position);wantSp=bd>.6?1.1:.4;turn=3.5;f.st='swim';
       if(bd<.32){scene.remove(best.m);CRUMBS.splice(CRUMBS.indexOf(best),1);f.hopV=.8;ripple(p.x,p.z,.35);if(Math.random()<.5)quack(f,pick(['嘎~','好吃','抢到啦!']),1);}}
-    else if(night&&f.st!=='sleep'&&f.st!=='flee'){f.st='sleep';f.tgt=lakeAt(1.15+f.i*.3,.82);}
-    else if(f.st==='sleep'){if(!night){f.st='swim';f.t=rand(1,3);}else{tgt=f.tgt;const d=Math.hypot(tgt.x-p.x,tgt.z-p.z);wantSp=d>.4?.25:0;if(d<=.4){headYaw=2.5;headPitch=.35;if(Math.random()<dt*.15)fx('zzz',V3(p.x,p.y+.5,p.z));}}}
-    else if(DUCK.parade>0&&f.i>0){/* 排队：跟在前一只后面 */const L=OUT.floaties[f.i-1].m,hd=L.rotation.y;tgt={x:L.position.x-Math.sin(hd)*.85,z:L.position.z-Math.cos(hd)*.85};
+    else if(night&&f.st!=='sleep'&&f.st!=='flee'){f.st='sleep';const c=duckPond(f);let b=null,bd=1e9;if(c)for(let i=0;i<40;i++){const n=c.nodes[Math.floor(Math.random()*c.nodes.length)],k=POND.K[n];if(k<.8||k>.88)continue;const v=POND.node(n),d=Math.hypot(v.x-p.x,v.z-p.z);if(d<bd&&d>.3&&!OUT.floaties.some(o=>o!==f&&o.st==='sleep'&&o.tgt&&Math.hypot(o.tgt.x-v.x,o.tgt.z-v.z)<.8)){bd=d;b=v;}}f.tgt=b||{x:p.x,z:p.z};}
+    else if(f.st==='sleep'){if(!night){f.st='swim';f.t=rand(1,3);}else{tgt=f.tgt=f.tgt||{x:p.x,z:p.z};const d=Math.hypot(tgt.x-p.x,tgt.z-p.z);tgt=duckVia(f,tgt);wantSp=d>.4?.25:0;if(d<=.4){headYaw=2.5;headPitch=.35;if(Math.random()<dt*.15)fx('zzz',V3(p.x,p.y+.5,p.z));}}}
+    else if(DUCK.parade>0&&f.i>0&&duckPond(f)===duckPond(OUT.floaties[f.i-1])){/* 排队：跟在前一只后面 */const L=OUT.floaties[f.i-1].m,hd=L.rotation.y;tgt={x:L.position.x-Math.sin(hd)*.85,z:L.position.z-Math.cos(hd)*.85};
       const d=Math.hypot(tgt.x-p.x,tgt.z-p.z);wantSp=Math.min(.9,d*.9);turn=3;f.st='swim';}
     else if(f.st==='dabble'){pitch=1.35;if(f.t<=0){f.st='swim';f.t=rand(3,6);ripple(p.x,p.z,.5);}}
     else if(f.st==='preen'){headYaw=Math.sin(T*3+f.i)*.4+2.2;headPitch=.25;flapK=Math.sin(T*7)>.6?.25:0;if(f.t<=0){f.st='swim';f.t=rand(3,6);}}
     else{/* swim */
       if(!f.tgt||Math.hypot(f.tgt.x-p.x,f.tgt.z-p.z)<.5){
         if(f.t<=0&&!(DUCK.parade>0&&f.i===0)){const r=Math.random();if(r<.28){f.st='dabble';f.t=rand(2,3.5);ripple(p.x,p.z,.5);}else if(r<.48){f.st='preen';f.t=rand(2.5,4);}f.t=f.st==='swim'?rand(4,9):f.t;}
-        f.tgt=lakeAt(rand(0,6.28),rand(.15,.78));}
-      tgt=f.tgt;wantSp=DUCK.parade>0&&f.i===0?.42:.32+f.shy*.1;}
+        f.tgt=lakePick(p,.8);}
+      tgt=duckVia(f,f.tgt);wantSp=DUCK.parade>0&&f.i===0?.42:.32+f.shy*.1;}
     /* 别往岸上冲 */
-    if(tgt&&lakeK(tgt.x,tgt.z)>.86){const q=lakeAt(lakeAngle(tgt.x,tgt.z),.8);tgt={x:q.x,z:q.z};}}
+    if(tgt&&lakeK(tgt.x,tgt.z)>.9){const q=lakeTo(tgt.x,tgt.z,.86);tgt={x:q.x,z:q.z};}}
   if(f.st!=='held'&&f.st!=='fall'){
     if(tgt){const dx=tgt.x-p.x,dz=tgt.z-p.z,d=Math.hypot(dx,dz);if(d>.05){f.head=dampA(f.head,Math.atan2(dx,dz),turn,dt);}if(d<.25)wantSp=Math.min(wantSp,d);}
     f.spd=damp(f.spd,wantSp,3,dt);const nx=p.x+Math.sin(f.head)*f.spd*dt,nz=p.z+Math.cos(f.head)*f.spd*dt;
-    if(f.st==='walk'||lakeK(nx,nz)<.9||lakeK(nx,nz)<lakeK(p.x,p.z)){p.x=nx;p.z=nz;}else f.spd*=.5;
+    if(f.st==='walk'||f.st==='trek'||lakeK(nx,nz)<.9||lakeK(nx,nz)<lakeK(p.x,p.z)){p.x=nx;p.z=nz;}else f.spd*=.5;
+    /* 挤到一块儿了就互相让开 */for(const o of OUT.floaties){if(o===f||o.st==='held'||o.st==='fall')continue;const q=o.m.position,dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz);if(d<.62){const m=(.62-d)*Math.min(1,4*dt),a=d>.01?Math.atan2(dx,dz):f.i*2.1,x=p.x+Math.sin(a)*m,z=p.z+Math.cos(a)*m;if(!wet||lakeK(x,z)<.93){p.x=x;p.z=z;}}}
     f.hopV-=9*dt;f.hop=Math.max(0,f.hop+f.hopV*dt);if(f.hop<=0&&f.hopV<0)f.hopV=0;
     p.y=(wet?WATER_Y-.015+waveH(p.x,p.z)*1.3:GY+.08+SNOWL.at(p.x,p.z)*.75)+f.hop;if(wet)wake(f,p,.26);}
   f.m.rotation.y=f.st==='held'||f.st==='fall'?f.m.rotation.y+Math.sin(T*2)*dt*.6:f.head;
   if(f.st!=='held'&&f.st!=='fall')f.m.rotation.y=f.head;
   f.pitch=damp(f.pitch,pitch,4,dt);b.rotation.x=f.pitch;
   const onLand=!wet||f.st==='held'||f.st==='fall';f.feet.visible=onLand;
-  b.rotation.z=f.st==='walk'?Math.sin(T*11)*.13*Math.min(1,f.spd*2):Math.sin(T*1.3+f.i*5)*.05;
-  if(f.st==='walk'){f.feet.children.forEach((ft,j)=>{ft.position.z=.04+Math.sin(T*11+j*Math.PI)*.06;});}
+  const wk=f.st==='walk'||f.st==='trek'&&!wet;b.rotation.z=wk?Math.sin(T*11)*.13*Math.min(1,f.spd*2):Math.sin(T*1.3+f.i*5)*.05;
+  if(wk){f.feet.children.forEach((ft,j)=>{ft.position.z=.04+Math.sin(T*11+j*Math.PI)*.06;});}
   f.hd.rotation.y=damp(f.hd.rotation.y,headYaw,5,dt);f.hd.rotation.x=damp(f.hd.rotation.x,headPitch+(f.st==='held'?-.2:0),5,dt);
   f.flap=damp(f.flap,flapK,8,dt);for(const w of f.wings)w.rotation.z=w.userData.s*f.flap*(.6+Math.sin(T*24+w.userData.s)*.7);
   if(f.sayT>0){_dv.set(p.x,p.y+.75,p.z).project(camera);f.bub.style.transform=`translate(${(_dv.x*.5+.5)*innerWidth}px,${(-_dv.y*.5+.5)*innerHeight}px) translate(-50%,-100%)`;f.bub.style.visibility=_dv.z<1?'visible':'hidden';}
 }
-function duckParadeTick(dt){if(DUCK.parade>0){DUCK.parade-=dt;return;}DUCK.paradeCD-=dt;
-  if(DUCK.paradeCD<=0&&nightT<.5&&!CRUMBS.length&&OUT.floaties.every(f=>duckWet(f)&&f.st!=='held'&&f.st!=='fall'&&f.st!=='walk')){DUCK.parade=rand(25,40);DUCK.paradeCD=rand(70,140);const L=OUT.floaties[0];L.st='swim';L.t=99;L.tgt=null;quack(L,'排好队~',2);}}
+function duckParadeTick(dt){
+  /* 有别的池塘、有小岛的时候，隔一阵就有一只过去看看 */
+  if((DUCK.trekCD=(DUCK.trekCD??rand(15,40))-dt)<=0){DUCK.trekCD=rand(45,110);if(nightT<.5&&DUCK.parade<=0&&DUCK.ballet<=0&&!CRUMBS.length&&!OUT.floaties.some(f=>f.st==='trek')){
+      const F=OUT.floaties.filter(f=>['swim','preen','dabble'].includes(f.st)),n=c=>OUT.floaties.filter(f=>duckPond(f)===c).length,W=POND.comps.filter(c=>c&&c.area>3&&c.dk<.86).sort((a,b)=>n(a)-n(b)),I=POND.isles.filter(i=>i.k>1.05);
+      if(F.length){const f=pick(F);if(W.length>1&&(!I.length||Math.random()<.6)){const c=W[0]===duckPond(f)?W[1]:W[0];if(n(duckPond(f))>1||Math.random()<.5)duckTrek(f,c);}else if(I.length)duckIsle(f,nearest2(I,f.m.position));}}}if(DUCK.parade>0){DUCK.parade-=dt;return;}DUCK.paradeCD-=dt;
+  if(DUCK.paradeCD<=0&&nightT<.5&&!CRUMBS.length&&OUT.floaties.every(f=>duckWet(f)&&f.st!=='held'&&f.st!=='fall'&&f.st!=='walk'&&f.st!=='trek'&&f.st!=='bask'&&duckPond(f)===duckPond(OUT.floaties[0]))){DUCK.parade=rand(25,40);DUCK.paradeCD=rand(70,140);const L=OUT.floaties[0];L.st='swim';L.t=99;L.tgt=null;quack(L,'排好队~',2);}}
 function updOutdoor(dt,T){
   updLife(dt,T);updWild(dt,T);dinoReact(dt);
   for(let i=HOLES.length-1;i>=0;i--){const h=HOLES[i];h.t+=dt;if(h.t>150){const a=1-(h.t-150)/20;h.g.children[0].material.opacity=Math.max(0,a);h.g.children[1].scale.setScalar(Math.max(.01,a));if(a<=0){scene.remove(h.g);HOLES.splice(i,1);}}}
@@ -2768,7 +2901,8 @@ const HUNGRY_Q=[];setInterval(()=>{if(!HUNGRY_Q.length)return;const ns=[...new S
 /* ---------- 寻路：格子 A*（屋里和院子各一张），拿到路线后把能直达的拐点去掉 ----------
    起点、终点附近允许"挤一挤"（贴着饭盆、床、椅子的目标点本来就在障碍边上），所以被占的格子不是禁止，只是很贵 */
 const NAV={cell:.5};
-function navFree(out,x,z,r){return out?yardFree(x,z,r):isFree(x,z,r);}
+function navFree(out,x,z,r){return out===2?POND.ks(x,z)<.93:out===3?duckFree(x,z):out?yardFree(x,z,r):isFree(x,z,r);}
+function duckFree(x,z){if(POND.ks(x,z)<1.02)return true;if(x>HOUSE.x0-.5&&x<HOUSE.x1+.5&&z>HOUSE.z0-.5&&z<HOUSE.z1+.5)return false;for(const o of OUT.obst)if(!o.pier&&Math.abs(x-o.x)<o.r+.3&&Math.hypot(x-o.x,z-o.z)<o.r+.3)return false;return true;}
 function navSeg(out,ax,az,bx,bz,r){const L=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.ceil(L/.22));for(let i=1;i<n;i++){const t=i/n;if(!navFree(out,ax+(bx-ax)*t,az+(bz-az)*t,r))return false;}return true;}
 function navPath(out,ax,az,bx,bz,r){
   if(navSeg(out,ax,az,bx,bz,r))return null;
@@ -3192,9 +3326,9 @@ class Pet{
     const dt=this.dt,d=Math.hypot(tg.x-this.pos.x,tg.z-this.pos.z);
     if(d<arrive||(this.closeEnough&&d<1.5)){this.closeEnough=false;this.nav=null;this.detour=null;this.brake(dt);return true;}
     let wx=tg.x,wz=tg.z,via=false;
-    if(!this.surface&&!this.swimming){
-      const N=this.nav,moved=N?Math.hypot(tg.x-N.x,tg.z-N.z):1e9;
-      if(!N||N.out!==!!this.out||(N.t-=dt)<0||moved>(d>3?1:.45))this.nav={x:tg.x,z:tg.z,out:!!this.out,t:rand(1.6,2.4),path:navPath(!!this.out,this.pos.x,this.pos.z,tg.x,tg.z,this.rad*.92)};
+    if(!this.surface){
+      const m=this.swimming?2:this.out?1:0,N=this.nav,moved=N?Math.hypot(tg.x-N.x,tg.z-N.z):1e9;
+      if(!N||N.out!==m||(N.t-=dt)<0||moved>(d>3?1:.45))this.nav={x:tg.x,z:tg.z,out:m,t:rand(1.6,2.4),path:navPath(m,this.pos.x,this.pos.z,tg.x,tg.z,this.rad*.92)};
       const P=this.nav.path;if(P){while(P.length>1&&Math.hypot(P[0][0]-this.pos.x,P[0][1]-this.pos.z)<.38)P.shift();if(P.length>1){[wx,wz]=P[0];via=true;}}
       const D=this.detour;if(D){D.t-=dt;if(D.t<=0||Math.hypot(D.x-this.pos.x,D.z-this.pos.z)<.25){this.detour=null;this.nav=null;}else{wx=D.x;wz=D.z;via=true;}}
     }
@@ -3252,9 +3386,22 @@ class Pet{
   setGoal(g){this.goal=g;this.target=yardRoute(this.pos,g,this.rad*.8);}
   goHome(next){if(!this.out){next?next():this.decide();return;}
     if(this.swimming){this.after='home';this.homeNext=next||null;return this.exitSwim();}
+    if(this.stranded()){this.after='home';this.homeNext=next||null;return this.crossOver();}
     const d=nearestDoor(this.pos,'out');this.door=d;this.homeNext=next||null;this.setState('goHome',30);this.setGoal(d.out.clone());}
-  goSwim(){if(this.swimming){this.setState('swim',rand(8,14));this.target=lakeAt(rand(0,6.28),rand(.2,.75));return;}const a=lakeAngle(this.pos.x,this.pos.z);this.swimA=a;this.setState('goSwim',25);const g=lakeAt(a,1.26);g.y=GY;this.setGoal(g);}
-  exitSwim(){const a=lakeAngle(this.pos.x,this.pos.z);this.swimA=a;this.target=lakeAt(a,.84);this.setState('exitSwim',15);}
+  /* 岸边挑个下水 / 上岸的地方：L = 站在哪块地上，c = 哪片水（不给就都行） */
+  rimNear(L,c,pred){let R=POND.rim.filter(r=>(!c||r.c===c)&&(!pred||pred(r))&&yardFree(r.x,r.z,this.rad*.8)&&(L==null||LAND.at(r.x,r.z)===L));if(!R.length)return null;R=R.map(r=>[Math.hypot(r.x-this.pos.x,r.z-this.pos.z),r]).sort((a,b)=>a[0]-b[0]);return R[Math.floor(Math.random()*Math.min(3,R.length))][1];}
+  goSwim(c){if(this.swimming){this.setState('swim',rand(8,14));this.target=lakePick(this.pos);return;}
+    const r=this.rimNear(LAND.at(this.pos.x,this.pos.z)||LAND.main,c,q=>c||q.c.dk<.8);if(!r){this.swimCD=60;this.fetchBall=null;this.setState('idle',rand(.5,1.5));return;}this.swimA=r;this.setState('goSwim',25);this.setGoal(V3(r.x,GY,r.z));}
+  exitSwim(){const c=POND.comp(this.pos.x,this.pos.z),r=(c&&(this.rimNear(LAND.main,c)||this.rimNear(null,c)))||this.rimNear(LAND.main);this.swimA=r;
+    if(!r){const q=lakeTo(this.pos.x,this.pos.z,1.24);this.swimA={x:q.x,z:q.z};}
+    this.target=c&&r&&r.c===c?V3(r.wx,0,r.wz):this.pos.clone();this.setState('exitSwim',15);}
+  /* 站在岛上、或者被水沟隔开了，走不回家 */
+  stranded(){if(!this.out||this.swimming||!POND.custom)return false;const l=LAND.at(this.pos.x,this.pos.z);return l?l!==LAND.main:lakeK(this.pos.x,this.pos.z)<1.32;}
+  /* 游过去：近就直接跳下水，远就先走到水边 */
+  crossOver(){const l=LAND.at(this.pos.x,this.pos.z),q=lakeTo(this.pos.x,this.pos.z,.88);
+    if(l&&Math.hypot(q.x-this.pos.x,q.z-this.pos.z)>2.6){const r=this.rimNear(l);if(r){this.swimA=r;this.setState('goSwim',25);this.setGoal(V3(r.x,GY,r.z));return;}}
+    if(POND.ks(q.x,q.z)>1)return this.setState('idle',rand(1,2));q.y=this.swimY();this.jumpTo(q,()=>this.splashIn());}
+  splashIn(){this.swimming=true;ripple(this.pos.x,this.pos.z,1.8);ripple(this.pos.x,this.pos.z,1.1);Sound.pop();if(this.after==='home'){this.exitSwim();return;}this.sayRaw(pick(this.isDog?['扑通!','游泳咯~','狗刨!']:['扑通!','豁出去了!','（憋气）']));this.setState('swim',this.isDog?rand(12,22):rand(1.5,4));this.target=lakePick(this.pos);}
   swimY(){return WATER_Y-this.hip*this.size*.97+waveH(this.pos.x,this.pos.z);}// 躯干中线在水面上，只露出背和头
   outY(){return this.swimming?this.swimY():this.ag&&this.ag.y!=null?this.ag.y:GY+this.snowUp()+(this.diveY||0);}
   /* 雪地里站多高：脚陷进去一截，但不超过小半条腿，小兔子不会被埋掉 */
@@ -3267,7 +3414,7 @@ class Pet{
   snowPop(){const y=GY+SNOWL.at(this.pos.x,this.pos.z);fx('snow',V3(this.pos.x,y+.1,this.pos.z));fx('snow',V3(this.pos.x,y+.35,this.pos.z));this.setState('happy',2);this.needs.joy=Math.min(100,this.needs.joy+8);this.sayRaw(pick(['噗哈!','雪好凉~','再来!','抖抖雪']),Math.random()<.5);
     if(!FLAGS['snow_'+this.name]){FLAGS['snow_'+this.name]=1;diary(`${this.name} 一头钻进雪里，出来的时候鼻尖上顶着一小撮雪。`,'play');}}
   /* 去一个点位，到了转向 face 再换成 after 状态 */
-  goSpot(pos,face,after,dur,say){this.setState('goSpot',35);this.spot={x:pos.x,z:pos.z,f:face,after,dur,say};this.target=pos;}
+  goSpot(pos,face,after,dur,say){if(this.out&&POND.custom&&!LAND.same(this.pos,pos.x,pos.z)){this.setState('idle',rand(.6,2));return;}/* 隔着水，过不去 */this.setState('goSpot',35);this.spot={x:pos.x,z:pos.z,f:face,after,dur,say};this.target=pos;}
   goSeat(k){const it=yardItem(k);if(!it)return false;const L=SEATS[k].filter(([x,z])=>{const w=toWorld(it,x,z);return !pets.some(q=>q!==this&&((q.spot&&Math.hypot(q.spot.x-w.x,q.spot.z-w.z)<.7)||(q.out&&Math.hypot(q.pos.x-w.x,q.pos.z-w.z)<.9)));});if(!L.length)return false;
     const [x,z]=pick(L),fire=k==='campfire';this.goSpot(toWorld(it,x,z),it,pick(fire?['loaf','loaf','sit','sleep']:['sit','loaf','roll']),fire?rand(20,40):rand(9,18),fire?pick(['好暖和~','火光一跳一跳的','(烤得暖烘烘)']):pick(['野餐!','有好吃的吗?','这块布好软']));return true;}
   agDone(ok){const A=this.ag;this.ag=null;if(!ok||!A)return;const t=A.t,b=FLAGS.agBest,nw=!b||t<b.t;if(nw)FLAGS.agBest={n:this.name,t:+t.toFixed(2)};this.needs.joy=Math.min(100,this.needs.joy+12);fx('star',this.headPos(.3));fx('heart',this.headPos(.3));this.setState('happy',2.6);this.sayRaw(nw?'新纪录!!':pick(['我跑完啦!','厉害吧!','再来一次!']),1);
@@ -3282,6 +3429,7 @@ class Pet{
     if(d<.28)A.i++;}
   decideOut(){const n=this.needs,tr=this.trait;
     if(this.swimming)return this.exitSwim();
+    if(this.stranded()){if(WX.kind!=='rain'&&this.needs.hunger>25&&Math.random()<.4)return this.setState(pick(['sit','loaf','idle']),rand(3,8));return this.crossOver();}
     if(WX.kind==='rain'&&WX.p>.3){if(!WX.rainNoted){WX.rainNoted=true;diary(`下雨了，${this.name} 第一个冲回了家。`,'weather');}this.rainBack=true;return this.goHome();}
     const T=this.outT||0,gz=this.grazeOk(),urgent=n.energy<12||(n.hunger<15&&!gz);
     if(gz&&!urgent&&n.hunger<40&&this.goGraze())return;/* 院子里就是饭，不用回家吃 */
@@ -3309,8 +3457,8 @@ class Pet{
     this.setState('wander',20);this.setGoal(yardPoint(this.pos,9,this.rad+.2));}
   collideOut(){const p=this.pos,r=this.cr||.4;
     const k=lakeK(p.x,p.z);
-    if(this.swimming){if(k>.9){const P=OUT.pond,f=.9/k;p.x=P.c.x+(p.x-P.c.x)*f;p.z=P.c.z+(p.z-P.c.z)*f;}}
-    else if(k<1.2){const q=POND.at(lakeAngle(p.x,p.z),1.2);p.x=q[0];p.z=q[1];}
+    if(this.swimming){if(k>.9){const q=POND.proj(p.x,p.z,.9);p.x=q[0];p.z=q[1];}}
+    else if(k<1.2){const q=POND.proj(p.x,p.z,1.2);p.x=q[0];p.z=q[1];}/* 小岛上到不了 1.2，就待在岛中间 */
     if(p.x>HOUSE.x0-r&&p.x<HOUSE.x1+r&&p.z>HOUSE.z0-r&&p.z<HOUSE.z1+r){// 地台比草地高，只能跳上去，走路会被挡住
       const dl=p.x-(HOUSE.x0-r),dr=HOUSE.x1+r-p.x,db=p.z-(HOUSE.z0-r),df=HOUSE.z1+r-p.z,mn=Math.min(dl,dr,db,df);
       if(mn===dr)p.x=HOUSE.x1+r;else if(mn===df)p.z=HOUSE.z1+r;else if(mn===dl)p.x=HOUSE.x0-r;else p.z=HOUSE.z0-r;}
@@ -3396,17 +3544,17 @@ class Pet{
   updFall(dt){
     const prevY=this.pos.y,da=this.dropAt;this.vel.y-=26*dt;this.pos.addScaledVector(this.vel,dt);
     if(da){this.pos.x=damp(this.pos.x,da.x,26,dt);this.pos.z=damp(this.pos.z,da.z,26,dt);}
-    const inH=inHouse(this.pos.x,this.pos.z);
+    const at=da||this.pos,inH=inHouse(at.x,at.z);/* 落点在哪儿就按哪儿算：卡顿时身子还没飘到，不能拿半路的位置判断是水是地 */
     if(inH){this.pos.x=clamp(this.pos.x,WALK.minX,WALK.maxX);this.pos.z=clamp(this.pos.z,WALK.minZ,WALK.maxZ);}
     else{this.pos.x=clamp(this.pos.x,YARD.x0,YARD.x1);this.pos.z=clamp(this.pos.z,YARD.z0,YARD.z1);}
     this.tilt=damp(this.tilt,0,8,dt);
-    const wet=!inH&&lakeK(this.pos.x,this.pos.z)<1;
+    const wet=!inH&&lakeK(at.x,at.z)<1;
     const s=inH?(da?surfaceBelow(da.x,da.z,da.y+.1):surfaceBelow(this.pos.x,this.pos.z,prevY)):null,gy=inH?Math.max(groundH(this.pos.x,this.pos.z),s?s.y:0):wet?this.swimY():GY+this.snowUp();
     if(this.pos.y<=gy&&this.vel.y<0){
       if(da){this.pos.x=da.x;this.pos.z=da.z;this.dropAt=null;}
       this.pos.y=gy;this.vel.set(0,0,0);this.squash=1;Sound.pat();
       this.out=!inH;this.swimming=wet;if(this.out){this.outT=0;this.outMax=rand(90,210);}
-      if(wet){ripple(this.pos.x,this.pos.z,1.6);ripple(this.pos.x,this.pos.z,1);this.sayRaw(pick(['扑通!','咕噜咕噜…','啊!水!']),1);this.setState('swim',rand(3,6));this.target=lakeAt(rand(0,6.28),rand(.2,.7));return;}
+      if(wet){ripple(this.pos.x,this.pos.z,1.6);ripple(this.pos.x,this.pos.z,1);this.sayRaw(pick(['扑通!','咕噜咕噜…','啊!水!']),1);this.setState('swim',rand(3,6));this.target=lakePick(this.pos);return;}
       this.surface=(s&&s.y>.3&&s.y>=gy-.001)?s:null;if(!this.surface)this.collideObstacles();
       fx('dust',V3(this.pos.x,this.pos.y+.1,this.pos.z));
       if(this.back){this.back=false;fx('star',this.headPos(.2));this.say('greet');this.setState('happy',2);return;}
@@ -3463,7 +3611,8 @@ class Pet{
         if(this.needs.hunger>=99){this.say('full');this.setState('happy',2);}break;}
       case 'chase':{const b=this.ball;if(!b||b.dead||this.stateT>this.stateDur){this.decide();break;}
         if(!!b.out!==!!this.out){this.decide();break;}// 隔着墙的球不追
-        if(b.inLake&&this.out&&!this.swimming){if(this.isDog){this.fetchBall=b;this.goSwim();}else this.decide();break;}
+        if(b.inLake&&this.out&&!this.swimming){if(this.isDog){this.fetchBall=b;this.goSwim(POND.comp(b.mesh.position.x,b.mesh.position.z));}else this.decide();break;}
+        if(this.out&&POND.custom&&!b.inLake&&!LAND.same(this.pos,b.mesh.position.x,b.mesh.position.z)){this.ball=null;this.setState('idle',rand(.5,1.5));break;}
         const bp=b.mesh.position;this.moveTo(bp,sp.run,.05,true);this.kickCD-=dt;
         if(this.kickCD<=0&&d2(this.pos,bp)<this.rad+.45&&bp.y<.9){const a=this.heading+rand(-.5,.5);b.kick(Math.sin(a),Math.cos(a),rand(3.5,6.5));this.kickCD=.7;this.needs.joy=Math.min(100,this.needs.joy+4);if(Math.random()<.3)this.say('play');Sound.squeak(.9);fx('star',V3(bp.x,.4,bp.z));}
         break;}
@@ -3575,20 +3724,21 @@ class Pet{
         this.jumpTo(d.out,()=>{this.out=true;this.outT=0;this.outMax=rand(90,210);this.setState('idle',.6);if(Math.random()<.5)this.sayRaw(pick(['出门玩咯~','好多草!','外面好香','冲鸭!']));});}break;}
       case 'goHome':{if(!this.out){this.decide();break;}if(this.moveTo(this.target,sp.speed*1.1,.3,true)){const d=this.door,nx=this.homeNext;this.homeNext=null;
         this.jumpTo(d.in,()=>{this.out=false;this.swimming=false;this.setState('idle',.4);if(this.rainBack){this.rainBack=false;this.setState('happy',1.6);this.sayRaw(pick(['抖抖水~','湿透了!','呼，好大的雨']));}if(nx)nx();});}break;}
-      case 'goSwim':{if(this.moveTo(this.target,sp.speed*1.2,.4,true)){const a=this.swimA,dest=lakeAt(a,.9);dest.y=this.swimY();
-        this.jumpTo(dest,()=>{this.swimming=true;this.swimCD=rand(40,90);if(FLAGS.swimDay!==todayKey()){FLAGS.swimDay=todayKey();autoPhoto(this.name+' 下湖游泳');}
-          if(!FLAGS['swim_'+this.name]){FLAGS['swim_'+this.name]=1;diary(`${this.name} 第一次跳进湖里，狗刨游了一大圈。`,'play');}ripple(this.pos.x,this.pos.z,1.8);ripple(this.pos.x,this.pos.z,1.1);Sound.pop();this.sayRaw(pick(['扑通!','游泳咯~','狗刨!']));
-          this.setState('swim',rand(12,22));this.target=lakeAt(rand(0,6.28),rand(.2,.75));});}break;}
-      case 'swim':{if(!this.swimming){this.decide();break;}if(!this.target)this.target=lakeAt(rand(0,6.28),rand(.2,.75));
+      case 'goSwim':{if(this.moveTo(this.target,sp.speed*1.2,.4,true)){const a=this.swimA,dest=lakeTo(a.x,a.z,.9);dest.y=this.swimY();
+        this.jumpTo(dest,()=>{if(!this.isDog){this.splashIn();return;}this.swimCD=rand(40,90);if(FLAGS.swimDay!==todayKey()){FLAGS.swimDay=todayKey();autoPhoto(this.name+' 下湖游泳');}
+          if(!FLAGS['swim_'+this.name]){FLAGS['swim_'+this.name]=1;diary(`${this.name} 第一次跳进湖里，狗刨游了一大圈。`,'play');}
+          this.splashIn();});}break;}
+      case 'swim':{if(!this.swimming){this.decide();break;}if(!this.target)this.target=lakePick(this.pos);
         {const fb=this.fetchBall;if(fb&&!fb.dead&&fb.inLake){this.target=fb.mesh.position;// 去把湖里的球顶上岸
-          if(d2(this.pos,fb.mesh.position)<this.rad+.5){const bp=fb.mesh.position,shore=lakeAt(lakeAngle(bp.x,bp.z),1.35),tt=.65;fb.vel.set((shore.x-bp.x)/tt,.5*20*tt,(shore.z-bp.z)/tt);fb.inLake=false;this.fetchBall=null;this.sayRaw('叼回来啦!');diary(`${this.name} 游到湖中间把毛线球顶回了岸上。`,'play');this.exitSwim();break;}}}
+          if(d2(this.pos,fb.mesh.position)<this.rad+.5){const bp=fb.mesh.position,R=this.rimNear(LAND.main,POND.comp(bp.x,bp.z)),shore=R?{x:R.x,z:R.z}:lakeTo(bp.x,bp.z,1.3),tt=clamp(Math.hypot(shore.x-bp.x,shore.z-bp.z)*.12,.65,1.1);fb.vel.set((shore.x-bp.x)/tt,.5*20*tt,(shore.z-bp.z)/tt);fb.inLake=false;this.fetchBall=null;this.sayRaw('叼回来啦!');diary(`${this.name} 游到湖中间把毛线球顶回了岸上。`,'play');this.exitSwim();break;}}}
         if(this.moveTo(this.target,sp.speed*.55,.5,true)){const ducks=OUT.floaties;
-          if(ducks.length&&Math.random()<.45){this.target=pick(ducks).m.position;if(Math.random()<.4)this.sayRaw(pick(['鸭鸭别跑!','嘎?','追鸭子!']));if(!FLAGS['duck_'+this.name]){FLAGS['duck_'+this.name]=1;diary(`${this.name} 第一次在湖里追鸭子，鸭子吓得扑腾着游开了。`,'play');}}
-          else this.target=lakeAt(rand(0,6.28),rand(.15,.78));}
+          const C=POND.comp(this.pos.x,this.pos.z),dk=ducks.filter(f=>duckWet(f)&&duckPond(f)===C);
+          if(dk.length&&Math.random()<.45){this.target=pick(dk).m.position;if(Math.random()<.4)this.sayRaw(pick(['鸭鸭别跑!','嘎?','追鸭子!']));if(!FLAGS['duck_'+this.name]){FLAGS['duck_'+this.name]=1;diary(`${this.name} 第一次在湖里追鸭子，鸭子吓得扑腾着游开了。`,'play');}}
+          else this.target=lakePick(this.pos);}
         this.fxT-=dt;if(this.fxT<=0){this.fxT=.55;const b=V3(this.pos.x-Math.sin(this.heading)*this.cr,0,this.pos.z-Math.cos(this.heading)*this.cr);ripple(b.x,b.z,.8+this.size*.4);}
         if(this.stateT>this.stateDur)this.exitSwim();break;}
       case 'exitSwim':{if(!this.swimming){this.decide();break;}
-        if(this.moveTo(this.target,sp.speed*.55,.35,true)){const dest=lakeAt(this.swimA,1.3);dest.y=GY;
+        if(this.moveTo(this.target,sp.speed*.55,.35,true)){const dest=V3(this.swimA.x,GY,this.swimA.z);
           this.jumpTo(dest,()=>{this.swimming=false;this.setState('happy',2.2);this.sayRaw(pick(['甩甩水~','好爽!','抖抖抖']));fx('steam',V3(this.pos.x,GY+.6,this.pos.z));
             if(this.after==='home'){this.after=null;const nx=this.homeNext;this.goHome(nx);}});}break;}
       default:this.decide();
@@ -3943,7 +4093,7 @@ const ICONS={
 function setIcon(el,name){if(!el||el.dataset.i===name&&el.firstChild)return;el.dataset.i=name;el.innerHTML=`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||''}</svg>`;}
 document.querySelectorAll('[data-i]').forEach(el=>setIcon(el,el.dataset.i));
 const patEl=$('patCount'),petListEl=$('petList'),petCountEl=$('petCount'),hintEl=$('hint');
-const HINTS={hand:'✋ 单击撸毛 · 双击看档案 · 按住拖动拎起来（鸭子也能拎） · 点菜地打理菜园 · 拖空白处转视角',feed:'🍖 点地板放饭盆 · 点毛孩子 / 鸭子喂零食 · 点湖面撒面包屑',ball:'🧶 点地板扔毛线球，看谁先追到',laser:'🔴 移动鼠标，红点在哪猫猫就扑哪',decor:'🏡 选个摆件点草地放下 · 选「挪动」拖已有摆件 · Q / E 旋转 · Del 删除 · Esc 取消',pond:'🌊 沿着水边按住拖，想要什么形状就挖成什么形状 · Q / E 换笔刷大小'};
+const HINTS={hand:'✋ 单击撸毛 · 双击看档案 · 按住拖动拎起来（鸭子也能拎） · 点菜地打理菜园 · 拖空白处转视角',feed:'🍖 点地板放饭盆 · 点毛孩子 / 鸭子喂零食 · 点湖面撒面包屑',ball:'🧶 点地板扔毛线球，看谁先追到',laser:'🔴 移动鼠标，红点在哪猫猫就扑哪',decor:'🏡 选个摆件点草地放下 · 选「挪动」拖已有摆件 · Q / E 旋转 · Del 删除 · Esc 取消',pond:'🌊 挖：草地上点一下就是一个池塘，按住拖着走接着挖 · 填：在水中间点一下就是一座小岛 · Q / E 换大小'};
 function toast(msg){const el=document.createElement('div');el.className='toast';el.textContent=msg;$('toast').appendChild(el);setTimeout(()=>el.remove(),3400);}
 function addCard(p){
   const el=document.createElement('div');el.className='pet-card';
@@ -4036,10 +4186,10 @@ const PRECIP_N=6500,precipBox={w:110,h:34};
    雨 = 短短一截透明的水：中间透、两边微微映着天色，不是白线。小雨又短又细又慢，大雨才拉长；夜里几乎看不见，落到屋子灯光边上才被照亮。
    近处虚，远处淡（细过一个像素就按比例变淡，不闪）。落地有一小圈溅起来的水花
    雪 = 大小不一的柔边雪片，边飘边打转；贴着镜头的又大又虚，限制大小，不糊脸 */
-const PRECIP_U={uLK:{value:POND.tex},uW:{value:precipBox.w},uC:{value:V3()},uFall:{value:0},uT:{value:0},uPx:{value:900},uA:{value:0},uRA:{value:.4},uLamp:{value:0},uWind:{value:new THREE.Vector2(.1,.05)},uCol:{value:new THREE.Color()},uSkyC:{value:new THREE.Color()}};
+const PRECIP_U={uLK:POND.u.uLK,uW:{value:precipBox.w},uC:{value:V3()},uFall:{value:0},uT:{value:0},uPx:{value:900},uA:{value:0},uRA:{value:.4},uLamp:{value:0},uWind:{value:new THREE.Vector2(.1,.05)},uCol:{value:new THREE.Color()},uSkyC:{value:new THREE.Color()}};
 const precipMesh=(n,vs,fs,order)=>{const g=new THREE.InstancedBufferGeometry(),q=new THREE.PlaneGeometry(1,1);g.index=q.index;g.setAttribute('position',q.attributes.position);g.setAttribute('uv',q.attributes.uv);g.setAttribute('aS',new THREE.InstancedBufferAttribute(Float32Array.from({length:n*4},()=>Math.random()),4));g.instanceCount=n;
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:PRECIP_U,transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide,
-    vertexShader:`attribute vec4 aS;uniform sampler2D uLK;uniform vec3 uC;uniform float uFall,uT,uPx,uA;uniform vec2 uWind;varying vec2 vU;varying float vA,vB,vL;uniform float uLamp;
+    vertexShader:`attribute vec4 aS;${POND.glsl}uniform vec3 uC;uniform float uFall,uT,uPx,uA;uniform vec2 uWind;varying vec2 vU;varying float vA,vB,vL;uniform float uLamp;
       uniform float uW;/* 范围随镜头远近收放，拉近时才不会稀稀拉拉 */
       #define PW uW
       const float PH=${precipBox.h.toFixed(1)};
@@ -4062,7 +4212,7 @@ const rainMesh=precipMesh(PRECIP_N,`vec3 w=dropAt(.8+.4*aS.w,uWind);if(house(w))
    if(a<.003)discard;gl_FragColor=vec4(mix(uSkyC,uCol,.25+.45*g)+vec3(1.,.72,.42)*vL*.5,a*(uRA+vL*.22));`,5);
 /* 雨点落地的水花：贴着地冒一下的小皇冠 */
 const splashMesh=precipMesh(1500,`float t0=uT*(1.7+aS.w*.8)+aS.y*7.,c=floor(t0),u=t0-c;vec2 q=(aS.xz+hh(vec2(c,aS.w*57.)))*uW*.7;q=uC.xz+mod(q-uC.xz+uW*.35,uW*.7)-uW*.35;vec3 w=vec3(q.x,${GY.toFixed(3)},q.y);
-  vec2 lk=(q-vec2(25.5,1.2))/vec2(9.,6.6);if(house(w)||length(lk)<texture2D(uLK,vec2(atan(lk.y,lk.x)/6.2831853+.5/128.,.5)).r+.04){${HIDE}}
+  if(house(w)||lkAt(q)<1.04){${HIDE}}
   vec3 V=cameraPosition-w;float d=length(V),k=uPx/d,s=.15+.13*aS.w;vec3 S=normalize(cross(vec3(0.,1.,0.),V));w+=S*position.x*s*2.+vec3(0.,1.,0.)*(position.y+.5)*s*1.5;w.y+=.015;vB=u;vA=smoothstep(3.,9.,s*k)*(1.-u);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);`,
   `float a=0.;for(int i=0;i<4;i++){float f=(float(i)-1.5)/1.5,h=.62-.3*abs(f)+.16*fract(float(i)*.618);vec2 q=vec2(f*(.12+.5*vB),4.*h*vB*(1.-vB)+.05);a+=smoothstep(.065,.01,length(vec2(p.x-q.x,(vU.y-q.y)*.8)))*(1.-vB);}
    vec2 r=vec2(p.x,(vU.y-.05)*5.);a+=smoothstep(.1,0.,abs(length(r)-vB*.85))*.34;a*=vA*min(1.,uA*1.3);if(a<.01)discard;gl_FragColor=vec4(mix(uSkyC,uCol,.5),min(a,1.)*(.12+uRA*.6));`,4);
@@ -4119,7 +4269,7 @@ function updSky(dt){
       const wd=((WX.real&&WX.real.wind)||6)/60,t=performance.now()/1000;P.uC.value.copy(c);{const w=clamp(Math.ceil(camera.position.distanceTo(c)*2.6/12)*12,48,precipBox.w);P.uW.value=w;}P.uFall.value=(P.uFall.value+(rainK>.01?lerp(17,30,rainK):2.3)*dt)%68000;P.uT.value=t%4000;P.uWind.value.set(.07+wd*(1+.35*Math.sin(t*.23)),.03+wd*.45*Math.sin(t*.17+1));
       P.uPx.value=camera.projectionMatrix.elements[5]*renderer.domElement.height*.5;P.uCol.value.setRGB(.96*lerp(1,.8,k),.98*lerp(1,.9,k),1.02*lerp(1,1.25,k)).multiplyScalar(lit*1.05);P.uSkyC.value.copy(scene.fog.color).multiplyScalar(.85);if(rainK>.01){P.uCol.value.multiplyScalar(lerp(1,.32,k));P.uSkyC.value.multiplyScalar(lerp(1,1.6,k));P.uRA.value=lerp(.42,.3,k);P.uLamp.value=k;}}}
   // 雨点打在湖面上
-  if(rainK>.3&&OUT.pond&&Math.random()<dt*40*rainK){const P=lakeAt(rand(0,6.28),Math.sqrt(Math.random())*.95);WSIM.drop(P.x,P.z,rand(.02,.04),.1);}
+  if(rainK>.3&&OUT.pond&&Math.random()<dt*40*rainK){const P=lakeAny(.97);WSIM.drop(P.x,P.z,rand(.02,.04),.1);}
 }
 function gatherAll(){
   const c=V3(controls.target.x,0,controls.target.z),camDir=V3(camera.position.x-c.x,0,camera.position.z-c.z).normalize(),right=V3(camDir.z,0,-camDir.x);
@@ -4373,7 +4523,7 @@ addEventListener('pointerup',e=>{
   if(mode==='decor'){if(!d.drag&&e.target===renderer.domElement){setRay(e.clientX,e.clientY);const gp=groundPoint();
       if(DECOR_KINDS[DECOR.tool]&&gp&&decorOk(DECOR.tool,gp.x,gp.z)){const it=decorAdd({k:DECOR.tool,x:gp.x,z:gp.z,r:DECOR.ghostRot});Sound.pop();fx('dust',V3(gp.x,GY+.2,gp.z));decorChanged();
         if(!FLAGS['decor_'+it.k]){FLAGS['decor_'+it.k]=1;diary(`在院子里放了一个${DECOR_KINDS[it.k].name}`);}decorSetTool(DECOR.tool);}
-      else if(pondTool())toast(DECOR.tool==='dig'?'🌊 从水边开始往外挖':'🌱 从岸边开始往水里填');
+      else if(pondTool())toast(DECOR.tool==='fill'?'🌱 在水面上按住，才能往里填':lakeK(gp?gp.x:0,gp?gp.z:0)<1?'🌊 这里已经是水了':'🌳 这里挨着房子、小路、树或者摆件，挖不了');
       else if(DECOR.tool==='move')decorSelect(null);}return;}
   if(d.duck){if(!d.drag){if(mode==='feed')duckFeed(d.duck);else duckPat(d.duck);}return;}
   if(d.pet){if(!d.drag){const now=performance.now();
@@ -4825,13 +4975,13 @@ function farmTick(dt,T){const G=yardItem('garden');
    每只生来带一两样毛病（按名字算死的）。谁在旁边看见了就可能跟着做，交情越好、来得越晚越容易学；做多了就学会，学会了还能再传给别人；老不做会忘。
    存在 p.hab[id]={s 熟练度 0~1, L 学会了没, n 天生的, f 跟谁学的, by:{名字:贡献}, v 附带的值（认哪张垫子）}，跟着宠物存档走，只有主在改 */
 /* 位置空着，也没有别的毛孩子占着或正要过去 */
-const habFree=(p,x,z,out)=>(out?yardFree(x,z,p.rad+.05):isFree(x,z,p.rad))&&!pets.some(o=>{if(o===p||o.hidden||!!o.out!==!!out)return false;const m=o.cr+p.cr+.3,t=['habGo','goSpot'].includes(o.state)&&o.target;return Math.hypot(o.pos.x-x,o.pos.z-z)<m||(t&&Math.hypot(t.x-x,t.z-z)<m);});
+const habFree=(p,x,z,out)=>(out?yardFree(x,z,p.rad+.05)&&LAND.same(p.pos,x,z):isFree(x,z,p.rad))&&!pets.some(o=>{if(o===p||o.hidden||!!o.out!==!!out)return false;const m=o.cr+p.cr+.3,t=['habGo','goSpot'].includes(o.state)&&o.target;return Math.hypot(o.pos.x-x,o.pos.z-z)<m||(t&&Math.hypot(t.x-x,t.z-z)<m);});
 const HAB_IN=p=>!p.out,HAB_OUT=p=>p.out&&!p.swimming&&dryDay();
 const HABITS={
   raid:{e:'🥕',n:'偷菜',d:'趁没人看着，溜进菜园啃两口',ok:p=>HAB_OUT(p)&&!!raidBed(),go:(p,v,b)=>{const k=b&&b.raidK&&cropOf(b.raidK)?b.raidK:raidBed();if(!k)return false;p.raidK=k;p.guard=null;const [a,c]=bedSide(k);p.goSpot(a,c,'nibble',rand(6,9),pick(['嘘…','就吃一口']));return true;}},
   dig:{e:'🕳️',n:'刨坑',d:'找块草地埋头就刨，也不知道在找什么',ok:p=>HAB_OUT(p)&&WX.snow<.5,go:p=>{p.weedBed=null;p.setState('dig',rand(4,7));return true;}},
   swim:{e:'🏊',n:'下湖游泳',d:'见水就往里跳',ok:p=>HAB_OUT(p)&&WX.snow<.3&&nightT<.6&&!(p.swimCD>0),go:p=>{p.goSwim();return true;}},
-  duck:{e:'🦆',n:'看鸭子',d:'蹲在湖边，一看就是半天',ok:p=>HAB_OUT(p)&&nightT<.6,go:(p,v,b)=>{const a=b&&b.spot?lakeAngle(b.spot.x,b.spot.z)+pick([-.16,.16]):lakeAngle(p.pos.x,p.pos.z)+rand(-.5,.5);for(let i=0;i<14;i++){const q=lakeAt(a+rand(-.03,.03)*i,1.28+Math.random()*.2);if(habFree(p,q.x,q.z,1)){p.goSpot(V3(q.x,GY,q.z),OUT.pond.c,'sit',rand(12,22),pick(['嘎?','（盯）','好肥…']));return true;}}return false;}},
+  duck:{e:'🦆',n:'看鸭子',d:'蹲在湖边，一看就是半天',ok:p=>HAB_OUT(p)&&nightT<.6,go:(p,v,b)=>{const o=b&&b.spot||p.pos,R=POND.rim.map(r=>[Math.hypot(r.x-o.x,r.z-o.z)+rand(0,3),r]).sort((a,b)=>a[0]-b[0]);for(let i=0;i<Math.min(14,R.length);i++){const r=R[i][1],k=rand(0,.5),x=r.x+(r.x-r.wx)*k*.3,z=r.z+(r.z-r.wz)*k*.3;if(habFree(p,x,z,1)){p.goSpot(V3(x,GY,z),lakeMid({x:r.wx,z:r.wz}),'sit',rand(12,22),pick(['嘎?','（盯）','好肥…']));return true;}}return false;}},
   crow:{e:'🌾',n:'给稻草人请安',d:'路过菜园总要在稻草人跟前坐一会儿',ok:p=>HAB_OUT(p)&&!!yardItem('garden'),go:p=>{const G=yardItem('garden'),c=toWorld(G,0,-2.75);for(let i=0;i<24;i++){const q=toWorld(G,rand(-1.5,1.5),pick([-3.9,-1.7,-.1,-.1])+rand(-.25,.25));if(habFree(p,q.x,q.z,1)){p.goSpot(q,c,'sit',rand(8,14),pick(['早呀','今天也辛苦了','（点点头）']));return true;}}return false;}},
   sill:{e:'🪟',n:'守着窗户',d:'够得着的趴窗台，够不着的在底下仰着头陪看',ok:HAB_IN,go:p=>{if(p.isCat&&p.goWatch())return true;const s=surfaces.find(q=>q.name==='窗台');if(!s)return false;const x=(s.x??(s.x0+s.x1)/2),z=(s.z??(s.z0+s.z1)/2);for(let i=0;i<14;i++){const q=V3(x+rand(-1.9,1.9),0,z+rand(1.1,2));if(habFree(p,q.x,q.z)){habGo(p,q,{x:q.x,z:z-3},'sit',rand(10,18));return true;}}return false;}},
   night:{e:'🌙',n:'半夜跑酷',d:'大家都睡了，它开始满屋子冲刺',ok:p=>HAB_IN(p)&&(tod>=22||tod<5),go:p=>{p.setState('zoomies',22);p.zoomN=4+Math.floor(Math.random()*3);p.target=randomFreePoint(p.pos,6,p.rad+.2);return true;}},
@@ -4902,7 +5052,7 @@ function renderHab(body){const box=document.createElement('div');box.className='
   body.appendChild(box);}
 /* ---------- 日子会留下痕迹 ---------- */
 /* 兔子们认准一片草一起啃，啃得差不多秃了再换一片：地上会留下一块一块的泥，过几个钟头又绿回来 */
-function grazeSpot(){const G=FLAGS.grazeAt;if(G&&(SYNC.role==='follower'||WEAR.eaten(G.x,G.z,2)<.62))return G;
+function grazeSpot(){const G=FLAGS.grazeAt;if(G&&(SYNC.role==='follower'||lakeK(G.x,G.z)>1.3&&WEAR.eaten(G.x,G.z,2)<.62))return G;
   let b=null,bs=9;for(let i=0;i<16;i++){const q=yardPoint(V3(9,GY,13),13,.6);if(!q)continue;let free=0;for(let k=0;k<12;k++)if(yardFree(q.x+Math.sin(k*.52)*(k%2?2:1.1),q.z+Math.cos(k*.52)*(k%2?2:1.1),.4))free++;const v=WEAR.eaten(q.x,q.z,2.6)*2+(1-free/12)*2+Math.random()*.3;if(v<bs){bs=v;b=q;}}
   return b?FLAGS.grazeAt={x:+b.x.toFixed(1),z:+b.z.toFixed(1)}:null;}
 function wearLoad(){if(typeof FLAGS.eat==='string'&&FLAGS.eat.startsWith('e1:')&&FLAGS.eat!==WEAR.seenE){WEAR.seenE=FLAGS.eat;WEAR.decE(FLAGS.eat);const ms=Date.now()-(FLAGS.wearT||Date.now());if(ms>6e4){WEAR.grow(ms);WEAR.push();}}
@@ -4942,7 +5092,7 @@ function traceDraw(tr){const W=1080,H=1440,cv=document.createElement('canvas');c
   const poly=(pts,close=true)=>{g.beginPath();pts.forEach((q,i)=>g[i?'lineTo':'moveTo'](...q));if(close)g.closePath();};
   /* 底图：树、湖、房子、摆件，都只有淡淡的轮廓 */
   g.lineWidth=1.2;for(const t of TREES){if(t.x<-22||t.x>54||t.z<-26||t.z>34)continue;const [x,y]=P(t.x,t.z);if(x<24||x>W-24||y<232||y>1024)continue;g.strokeStyle='rgba(236,214,186,.13)';g.beginPath();g.arc(x,y,t.r*S*1.5,0,7);g.stroke();}
-  {const q=[];for(let i=0;i<90;i++){const v=lakeAt(i/90*6.2832,1);q.push(P(v.x,v.z));}poly(q);g.fillStyle='rgba(120,190,190,.08)';g.fill();g.strokeStyle='rgba(150,215,210,.38)';g.stroke();}
+  {g.beginPath();for(const l of POND.loops()){l.forEach((v,i)=>g[i?'lineTo':'moveTo'](...P(v[0],v[1])));g.closePath();}g.fillStyle='rgba(120,190,190,.08)';g.fill('evenodd');g.strokeStyle='rgba(150,215,210,.38)';g.stroke();}
   {const a=HOUSE.x0,b=HOUSE.x1,c=HOUSE.z0,d=HOUSE.z1;poly([P(a,c),P(b,c),P(b,d),P(a,d)]);g.fillStyle='rgba(255,205,150,.07)';g.fill();g.strokeStyle='rgba(255,214,170,.5)';g.stroke();poly([P(a,d),P(a,d,5),P(a,c,5),P(b,c,5),P(b,c)],false);g.strokeStyle='rgba(255,214,170,.26)';g.stroke();poly([P(a,c),P(a,c,5)],false);g.stroke();}
   for(const it of DECOR.items){const [x,y]=P(it.x,it.z);g.strokeStyle='rgba(236,214,186,.2)';if(it.k==='garden')for(const k in BEDS){const B=BEDS[k],q=[[-1.6,-.9],[1.6,-.9],[1.6,.9],[-1.6,.9]].map(([u,v])=>{const w=toWorld(it,B.x+u,B.z+v);return P(w.x,w.z);});poly(q);g.stroke();}else{g.beginPath();g.arc(x,y,DECOR_KINDS[it.k].big?S*1.2:S*.35,0,7);g.stroke();}}
   /* 光轨。人挤人的地方（屋里）曝光自动压下来，不然全糊成一坨白 */
@@ -5022,7 +5172,7 @@ function sxDecide(p){if(p.mt)p.mt=null;if(p.name!==FLAGS.sxDog||!p.isDog||p.swim
     if(!fr&&FLAGS.sxLog!==todayKey()&&SYNC.role!=='follower'){FLAGS.sxLog=todayKey();diary(pick([`天快黑的时候，${p.name} 又去院子角上坐了一会儿，脸朝着那棵老树。`,`${p.name} 对着那棵老树叫了一声，又安静地坐下了。`,`喊了 ${p.name} 两声，没回头。它在看树。`]),'life');}}
   p.goSpot(S,dig?SX.mp:fr?SX.friend.d.root.position:{x:T.x,z:T.z},dig?'dig':'sit',dig?9:fr?24:rand(35,55),dig?'!!':fr?pick(['♡','汪~','（摇尾巴）']):pick(['汪。','…','（看着树）']));p.weedBed=null;return true;}
 function sxPat(f){const now=performance.now();SX.pat[f.i]=now;const F=OUT.floaties;if(DUCK.ballet<=0&&nightT<.6&&F.length>2&&F.every(q=>now-(SX.pat[q.i]||-1e9)<14000&&duckWet(q))){SX.pat={};DUCK.ballet=20;DUCK.parade=0;[523,659,784,1047].forEach((n,i)=>setTimeout(()=>Sound.tone(n,n,.5,'triangle',.09),i*170));egg('ballet','鸭子们突然排成一圈，在湖中间转了起来。谁教的？');}}
-function sxBread(pt){const now=performance.now();SX.bread=SX.bread.filter(t=>now-t<25000);SX.bread.push(now);if(nightT>.6&&SX.bread.length>=3&&!SX.loch){SX.bread=[];const c=OUT.pond.c,a=Math.atan2(pt.x-c.x,pt.z-c.z),l=Math.min(3.4,Math.hypot(pt.x-c.x,pt.z-c.z));SX.loch={t:0,x:c.x+Math.sin(a)*l,z:c.z+Math.cos(a)*l,a:Math.atan2(CAM_DIR.x,CAM_DIR.z)-.75,rp:0};}}
+function sxBread(pt){const now=performance.now();SX.bread=SX.bread.filter(t=>now-t<25000);SX.bread.push(now);if(nightT>.6&&SX.bread.length>=3&&!SX.loch){SX.bread=[];const c=lakeMid(pt),a=Math.atan2(pt.x-c.x,pt.z-c.z),l=Math.min(3.4,Math.hypot(pt.x-c.x,pt.z-c.z));SX.loch={t:0,x:c.x+Math.sin(a)*l,z:c.z+Math.cos(a)*l,a:Math.atan2(CAM_DIR.x,CAM_DIR.z)-.75,rp:0};}}
 /* 信 */
 const LETTERS=[
   ['old1',()=>1,'以前我也住这儿。\n走的时候留了几样东西在院子里，懒得搬，也搬不动。\n石头一共五块，可以数数。\n没别的事。','以前的住户'],
@@ -5106,7 +5256,7 @@ function sxTick(dt,T){const lead=SYNC.role!=='follower',st=sxStage(),clear=sxCle
     const P=M.m.geometry.attributes.position;for(let i=0;i<P.count;i++){const x=M.b.getX(i);P.setY(i,M.b.getY(i)*(1+Math.sin(T*11+x*5)*.05*(x+.4))+Math.sin(T*9+x*6)*.045*(x+.42));P.setZ(i,Math.abs(Math.sin(T*9+x*6))*.05*(x+.42));}P.needsUpdate=true;if(Math.random()<dt*2)spawn(TEX.drop,V3(-10.7,p.y+.1,-p.x),{vel:V3(.05,.4,0),life:1.1,size:.07,grow:0,opacity:.7});if(u>=1){SX.fish=null;M.w.visible=false;M.m.rotation.z=0;M.fl=1;fishPic.material.map=M.ot;Sound.tone(700,300,.12,'sine',.1);}}
   if(DUCK.ballet>0)DUCK.ballet=Math.max(0,DUCK.ballet-dt);
   /* 湖里那位 */
-  if(SX.loch){const L=SX.loch,g=SX.L;L.t+=dt;const u=L.t,up=THREE.MathUtils.smoothstep(u,5,8)*(1-THREE.MathUtils.smoothstep(u,14.5,17.5)),ap=clamp(u/5,0,1),bx=L.x-Math.sin(L.a)*5.5*(1-ap)*.8,bz=L.z-Math.cos(L.a)*5.5*(1-ap)*.8,q=lakeK(bx,bz)<.86?{x:bx,z:bz}:lakeAt(Math.atan2((bz-OUT.pond.c.z)/OUT.pond.r[1],(bx-OUT.pond.c.x)/OUT.pond.r[0]),.84);
+  if(SX.loch){const L=SX.loch,g=SX.L;L.t+=dt;const u=L.t,up=THREE.MathUtils.smoothstep(u,5,8)*(1-THREE.MathUtils.smoothstep(u,14.5,17.5)),ap=clamp(u/5,0,1),bx=L.x-Math.sin(L.a)*5.5*(1-ap)*.8,bz=L.z-Math.cos(L.a)*5.5*(1-ap)*.8,q=lakeK(bx,bz)<.86?{x:bx,z:bz}:lakeTo(bx,bz,.84);
     g.g.visible=u>4.6&&u<18;g.g.position.set(q.x,WATER_Y-2.75*(1-up)+Math.sin(T*1.1)*.04*up,q.z);g.g.rotation.y=L.a;g.nk.rotation.set(Math.sin(T*.7)*.05+(u>9.5&&u<11.5?Math.sin((u-9.5)/2*Math.PI)*.75:0),Math.sin(u*.8)*.35*up,0);g.hd.rotation.y=Math.sin(u*1.1)*.5;g.hd.rotation.x=.1;
     L.rp-=dt;if(L.rp<=0){L.rp=u<5?.22:.4;ripple(q.x+rand(-.3,.3),q.z+rand(-.3,.3),u<5?.5:up>.05&&up<.98?1.1:.35);if(u>5&&up>.05)ripple(q.x-Math.sin(L.a)*2,q.z-Math.cos(L.a)*2,.5);}
     if(u>10.4&&CRUMBS.length&&!L.e){L.e=1;for(const c of CRUMBS)scene.remove(c.m);CRUMBS.length=0;Sound.tone(120,70,.2,'sine',.25);}
@@ -5208,7 +5358,7 @@ if(WP){
   setInterval(()=>{if(bowls.some(b=>!b.dead&&b.food>10))return;if(!pets.some(p=>!p.hidden&&p.needs.hunger<40))return;placeBowl(randomFreePoint(null,8,.7));},5000);
 }
 /* 快进宠物（测试用，不渲染） */
-function simPets(dt,t){updYard(dt,t);for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
+function simPets(dt,t,od){if(od)updOutdoor(dt,t);updYard(dt,t);for(const p of pets)if(!p.hidden)p.update(dt,t);separate();for(const p of pets)if(p.settle&&!p.hidden)p.settle(dt);}
 window.__cafe={POND,pondReset,decorSetTool,HABITS,habShow,habBorn,habDecide,habFade,habLearn,habMentor,habCopy,openDetail,REL,nightOf:()=>nightT,SX,EGG,FLAGS,DUCK,throwBread,duckPat,sxClick,setRay,letterShow,moonAge,LETTERS,oldPhoto,WEAR,TRACE,traceDraw,traceFinish,napShape:()=>{napT=0;napShape(1);},beds,LOD,lodSt:()=>lodSt,lodUpdate,lodApply,WSIM,WAVE,waveH,DECOR,decorMove,decorData,decorLoad,DECOR_DEFAULT,wxGround,SNOWL,SNOWFX,yardFree,toWorld,FLAGS,FIRE,AG,yardItem,agStart,bedClick,growthOf,gardenState,FARM,BEDS,CROPS,cropOf,moistOf,weedOf,giantOf,bedWater,bedWeed,bedHarvest,bedPlant,basketServe,farmOpen,TREEMAP,SUNMASK,simPets,QUALITY,applyQuality,applyRes,ripple,DEX,dexSeen,dexRecord,WILD,startVisitor,startRainbow,startMeteor,POST,dinoFree,hillY,HILLS,SYNC,syncTick,toggleBook,albumAll,autoPhoto,DINO_EVT,LIFE,WX,setWeather,getTod:()=>tod,setTod:v=>{TIME.live=false;todTarget=null;tod=v;},setGaitK:k=>{GAIT_K=k;},OUT,GEO_CACHE,GLB_LOADED,loadGLB,VARIANTS,Pet,renderer,pets,bowls,balls,surfaces,obstacles,camera,controls,setMode,placeBowl,throwBall,gatherAll,setNight,adopt};
 </script>
 </body>
