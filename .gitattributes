@@ -3,3 +3,4 @@
 *.sh text eol=lf
 vendor/** -text
 *.glb binary
+*.zip binary

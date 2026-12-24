@@ -10,7 +10,7 @@
 ## 环境要求
 
 - macOS（壁纸用 Plash），或 Windows 10 / 11（壁纸用 Lively Wallpaper，见下面「Windows」一节）
-- Python 3.8+，只用标准库，不用装任何依赖（查天气优先用系统自带的 curl，没有就用 Python 自己查）
+- Python 3.8+，只用标准库，不用装任何依赖；64 位 Windows 连 Python 都不用装，项目里自带（查天气优先用系统自带的 curl，没有就用 Python 自己查）
 - 不用联网也能打开（three.js 等依赖都在 `vendor/` 里）；只有实时天气要联网，从 [Open-Meteo](https://open-meteo.com/) 查（免费、无需 key）
 
 ## 启动 localhost:8765
@@ -64,8 +64,8 @@ launchctl bootout gui/$(id -u)/com.local.pet-cafe && rm ~/Library/LaunchAgents/c
 
 ## Windows
 
-1. 装 [Python 3](https://www.python.org/downloads/windows/)（安装时勾上 Add python.exe to PATH），把项目克隆或下载解压到一个固定的文件夹
-2. 双击 `deploy\windows\pet-home.bat`，按数字选：
+1. 把项目克隆下来，或者下载 ZIP 后**整个解压**到一个固定的文件夹。不用装 Python
+2. 双击 `deploy\windows\pet-home.bat`（第一次会花几秒解压自带的 Python；如果弹出「Windows 已保护你的电脑」，点「更多信息」→「仍要运行」），按数字选：
 
    | 按键 | 作用 |
    |---|---|
@@ -81,7 +81,8 @@ launchctl bootout gui/$(id -u)/com.local.pet-cafe && rm ~/Library/LaunchAgents/c
 
 - Windows 上用 `127.0.0.1`，别用 `localhost`：Windows 会先试 IPv6，每次连接都可能慢一截
 - 改了 `server.py` 后按 `2` 再按 `1` 重启；项目文件夹挪了位置要重新按一次 `3`
-- 打不开时看 `data\server.log`，或者在项目文件夹里运行 `py -3 server.py` 直接看报错
+- 打不开时看 `data\server.log`，或者在项目文件夹里运行 `deploy\windows\python-3.14.11\python.exe server.py` 直接看报错
+- 自带的是 Python 官方的免安装版（`deploy/windows/python-3.14.11-embed-amd64.zip`，从 python.org 原样下载，许可证在包里），只在项目文件夹里用，不改系统、不影响电脑上已有的 Python。用不了时（比如 32 位系统）会自动找电脑上装的 Python 3
 - 每台电脑的存档各存各的。想把毛孩子搬过去，两边都停掉服务，再把 `data` 文件夹整个拷过去
 - 这套脚本是在 Mac 上写的，服务端做过模拟测试，还没在真的 Windows 上跑过；有问题欢迎提 issue
 
@@ -118,7 +119,7 @@ launchctl bootout gui/$(id -u)/com.local.pet-cafe && rm ~/Library/LaunchAgents/c
 | `server.py` | 本地服务：托管页面 + 存档 / 相册 / 天气接口 |
 | `models/` | 猫狗兔和恐龙的 GLB 模型（mint.gg，CC0） |
 | `vendor/` | 第三方库原文件：three.js 0.170、meshoptimizer 0.22（都是 MIT，许可证在各自目录里） |
-| `deploy/` | 开机自启：Mac 的 launchd 模板、Windows 的启动菜单 `windows/pet-home.bat` |
+| `deploy/` | 开机自启：Mac 的 launchd 模板、Windows 的启动菜单 `windows/pet-home.bat` 和自带的 Python |
 | `data/` | 运行时生成的存档和照片（不提交） |
 | `CLAUDE.md` | 开发约定和各系统说明 |
 | `_dbg.js`、`_glbview.html` | 调试用的小工具 |

@@ -26,7 +26,7 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 - 宠物×恐龙：`dinoReact()` 狗冲恐龙叫 `bark`，胆小的在外面跑回家；腕龙隔 3~6 分钟 `startPeek()` 走到后墙外低头探进来，屋里胆小的躲到沙发边 `cower`；恐龙脚步扬尘+闷响。
 - 关系/作息：`rel()/bumpRel()`，≥40 好朋友（社交、一起睡、一起出门），≤-30 死对头（碰到哈气）；早上撒欢、晴天去有真实阳光的地方晒太阳（`SUNBEAM.spot()`：太阳在房子后面时按后窗沿光线方向投到地板上算光斑，太阳在前面时去敞开的前半边；不要再画假的发光光斑——会过曝，而且和真实太阳方向对不上）、晚上扎堆、深夜多睡。档案卡显示好朋友/死对头。
 - 日记本 + 相册：工具栏 📔 / J 键；有趣时刻 `autoPhoto()` 自动拍（10 分钟最多一张）。
-- Windows 兼容（壁纸用 Lively）：`server.py` 里 `fetch_json`（系统 curl → urllib）、`Handler.extensions_map` 写死类型、`retry()` 扛文件占用、`Server.allow_reuse_address`、pythonw 无输出时写 `data/server.log`，这几处别简化掉。读写 `data/` 一律走 `read_json / write_json / retry`；`read_json` 遇到 PermissionError 会抛错，不能当成没有存档。`deploy/windows/pet-home.bat` 只能写 ASCII、必须 CRLF（`.gitattributes` 已设）。
+- Windows 兼容（壁纸用 Lively）：`server.py` 里 `fetch_json`（系统 curl → urllib）、`Handler.extensions_map` 写死类型、`retry()` 扛文件占用、`Server.allow_reuse_address`、pythonw 无输出时写 `data/server.log`，这几处别简化掉。读写 `data/` 一律走 `read_json / write_json / retry`；`read_json` 遇到 PermissionError 会抛错，不能当成没有存档。`deploy/windows/pet-home.bat` 只能写 ASCII、必须 CRLF（`.gitattributes` 已设）。它首次运行把同目录的 Python 官方 embed 包解压到 `deploy/windows/python-<版本>/`（已 gitignore）优先使用，所以 `server.py` 只能用标准库、不能 import 项目里的别的 .py（embed 版的 `._pth` 不把脚本目录放进 sys.path）；升级时换 zip 并改 bat 里的 `PYVER`。
 - 第三方库在 `vendor/`（目录名带版本号），原样从 npm 包拷来，不要手改、不要换回 CDN（用户网络下 jsdelivr 经常加载不出来）。importmap 里 `three/addons/` 指向 `vendor/three-0.170.0/examples/jsm/`，只放了用到的文件：新 import 一个 addon 时，要把它和它引用的文件一起补进来。升级版本就新建目录，免得浏览器用旧缓存。
 - 改代码的坑：别在一行代码中间插 `// 注释`（会把后面的代码吞掉，之前吞掉过地台和探头逻辑）；行内注释用 `/* */`。改完跑语法检查。
 - 改完刷新页面即可生效；重启服务用 `launchctl kickstart -k gui/$(id -u)/com.local.pet-cafe`。

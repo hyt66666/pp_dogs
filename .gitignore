@@ -6,3 +6,6 @@ __pycache__/
 *.bak
 *.tmp
 .DS_Store
+
+# Windows 首次启动时从压缩包解压出来的内置 Python
+deploy/windows/python-*/
