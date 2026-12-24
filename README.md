@@ -11,7 +11,7 @@
 
 - macOS（壁纸用 Plash；本地服务查天气时会调用系统自带的 `/usr/bin/curl`）
 - Python 3.8+，只用标准库，不用装任何依赖
-- 能联网：页面会从 CDN 加载 three.js；实时天气从 [Open-Meteo](https://open-meteo.com/) 查（免费、无需 key）
+- 不用联网也能打开（three.js 等依赖都在 `vendor/` 里）；只有实时天气要联网，从 [Open-Meteo](https://open-meteo.com/) 查（免费、无需 key）
 
 ## 启动 localhost:8765
 
@@ -94,6 +94,7 @@ launchctl bootout gui/$(id -u)/com.local.pet-cafe && rm ~/Library/LaunchAgents/c
 | `index.html` | 整个 3D 场景和逻辑（three.js 0.170，单文件） |
 | `server.py` | 本地服务：托管页面 + 存档 / 相册 / 天气接口 |
 | `models/` | 猫狗兔和恐龙的 GLB 模型（mint.gg，CC0） |
+| `vendor/` | 第三方库原文件：three.js 0.170、meshoptimizer 0.22（都是 MIT，许可证在各自目录里） |
 | `deploy/` | 开机自启的 launchd 模板 |
 | `data/` | 运行时生成的存档和照片（不提交） |
 | `CLAUDE.md` | 开发约定和各系统说明 |

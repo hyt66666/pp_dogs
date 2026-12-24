@@ -342,8 +342,8 @@ body.wallpaper #letter,body.wallpaper #detail,body.wallpaper #photo,body.wallpap
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  "three": "./vendor/three-0.170.0/build/three.module.js",
+  "three/addons/": "./vendor/three-0.170.0/examples/jsm/"
 } }
 </script>
 </head>
@@ -408,11 +408,11 @@ body.wallpaper #letter,body.wallpaper #detail,body.wallpaper #photo,body.wallpap
 <div id="loading"><div><div class="paw">🐾</div><p>毛孩子们正在起床…</p></div></div>
 
 <script>
-/* 网不好时 three.js 可能半天下不来甚至直接失败，页面会一直停在加载：过一会儿自己重试（壁纸开机时常常还没连上网） */
+/* 依赖都在 vendor/ 里，不用联网；但服务刚启动或重启时文件可能没加载到，页面会一直停在加载：过一会儿自己重试 */
 (function(){var K='pp_retry',n=0,p=document.querySelector('#loading p'),off=0;try{n=+sessionStorage.getItem(K)||0;}catch(e){}
 window.__bootOk=function(){off=1;try{sessionStorage.removeItem(K);}catch(e){}};
-window.__bootFail=function(){if(off)return;off=1;try{sessionStorage.setItem(K,n+1);}catch(e){}var s=Math.min(60,5*Math.pow(2,n));p.textContent='网络不太好，'+s+' 秒后自动再试一次…';setTimeout(function(){location.reload();},s*1000);};
-setTimeout(function(){if(!off)p.textContent='网络有点慢，还在下载…';},10000);setTimeout(window.__bootFail,180000);})();
+window.__bootFail=function(){if(off)return;off=1;try{sessionStorage.setItem(K,n+1);}catch(e){}var s=Math.min(60,5*Math.pow(2,n));p.textContent='没加载出来，'+s+' 秒后自动再试一次…';setTimeout(function(){location.reload();},s*1000);};
+setTimeout(function(){if(!off)p.textContent='有点慢，还在加载…';},10000);setTimeout(window.__bootFail,180000);})();
 </script>
 <script type="module" onerror="__bootFail()">
 import * as THREE from 'three';
@@ -972,7 +972,7 @@ const RES_PRESETS={full:{name:'100%',k:1},r75:{name:'75%',k:.75},r50:{name:'50%'
 const LOD={lib:null,wait:null,sets:new WeakMap(),q:[],timer:0,ratios:[.5,.25,.12,.06],eps:[.003,.006,.012,.025],px:.3,off:false};
 function lodSet(ix,geo){let S=LOD.sets.get(ix);if(!S){S={lv:[],geo,ix,geos:new WeakMap()};LOD.sets.set(ix,S);LOD.q.push(S);lodPump();}return S;}
 function lodPump(){if(LOD.timer||!LOD.q.length)return;
-  if(!LOD.lib){if(!LOD.wait)LOD.wait=import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js').then(async m=>{await m.MeshoptSimplifier.ready;m.MeshoptSimplifier.useExperimentalFeatures=true;LOD.lib=m.MeshoptSimplifier;lodPump();}).catch(e=>{console.warn('网格精简库没加载到，先用原网格，过会儿再试',e);setTimeout(()=>{LOD.wait=null;lodPump();},60000);});return;}
+  if(!LOD.lib){if(!LOD.wait)LOD.wait=import('./vendor/meshoptimizer-0.22.0/meshopt_simplifier.module.js').then(async m=>{await m.MeshoptSimplifier.ready;m.MeshoptSimplifier.useExperimentalFeatures=true;LOD.lib=m.MeshoptSimplifier;lodPump();}).catch(e=>{console.warn('网格精简库没加载到，先用原网格，过会儿再试',e);setTimeout(()=>{LOD.wait=null;lodPump();},60000);});return;}
   /* 一次只算一级，摊开算，别让画面卡住 */
   LOD.timer=setTimeout(()=>{LOD.timer=0;const S=LOD.q[0],P=S.geo.attributes.position,n=P.count,k=S.lv.length,st=!S.geo.attributes.skinIndex,j=S.j=(S.j??-1)+1;
     if(!S.ps){S.ps=new Float32Array(n*3);for(let i=0;i<n;i++){S.ps[i*3]=P.getX(i);S.ps[i*3+1]=P.getY(i);S.ps[i*3+2]=P.getZ(i);}S.src=new Uint32Array(S.ix.array);}
