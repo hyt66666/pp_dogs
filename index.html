@@ -1220,12 +1220,15 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       vec2 pj(vec3 w){vec4 q=uRM*vec4(w,1.);return clamp(q.xy/q.w*.5+.5,vec2(.002),vec2(.998));}
       vec3 un(vec2 u){vec4 q=uRMi*vec4(vec3(u,texture2D(tRz,u).x)*2.-1.,1.);return q.xyz/q.w;}
+      /* 倒影取色：晴天清清楚楚；下雨水面被打碎，倒影糊开、上下拉长（往小图里取，再错开几点平均），不然树影的硬边一转镜头就满湖乱闪 */
+      vec4 refT(vec2 u){float k=smoothstep(.02,.45,uWr.x);if(k<.01)return textureLod(tDiffuse,u,0.);vec2 o=uCrop*k*vec2(.005,.014);float l=k*3.;vec4 c=textureLod(tDiffuse,u,l)*.28;
+        c+=(textureLod(tDiffuse,u+o*vec2(1.,.35),l)+textureLod(tDiffuse,u+o*vec2(-1.,-.35),l))*.14;c+=(textureLod(tDiffuse,u+o*vec2(-.4,1.),l)+textureLod(tDiffuse,u+o*vec2(.4,-1.),l))*.13;c+=(textureLod(tDiffuse,u+o*vec2(.2,2.),l)+textureLod(tDiffuse,u+o*vec2(-.2,-2.),l))*.09;return c;}
       /* 水底光斑：水面起伏把阳光聚成一张晃动的网 */
       float caus(vec2 q){vec2 p=mod(q*1.55,6.2831853)-250.,i=p;float c=1.;for(int k=0;k<4;k++){float t=uWT*.55*(1.-3.5/float(k+1));i=p+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));c+=1./length(vec2(p.x/(sin(i.x+t)/.005),p.y/(cos(i.y+t)/.005)));}c=1.17-pow(c/4.,1.4);return min(pow(abs(c),8.),1.6);}
       float bedD(float k){float d=0.;${BED.slice(1).map(([k,y],i)=>`d=k>${BED[i][0].toFixed(3)}?mix(${(-BED[i][1]).toFixed(3)},${(-y).toFixed(3)},clamp((k-${BED[i][0].toFixed(3)})/${(k-BED[i][0]).toFixed(3)},0.,1.)):d;`).join('')}return d;}
       /* 下雨：满湖的小圈；积雪：从岸边往湖心一点点结冰，冰上再盖雪 */
       void wxPond(inout vec4 c,float lit){
-        if(uWr.x>.02)c.rgb+=(wxRing(vW.xz*1.25,uWx.w)+wxRing(vW.zx*.8+5.,uWx.w*.85))*.13*min(1.,uWr.x*1.4)*lit*mix(vec3(1.),uSky,.5);
+        if(uWr.x>.02)c.rgb+=(wxRing(vW.xz*1.25,uWx.w)+wxRing(vW.zx*.8+5.,uWx.w*.85))*.13*(1.-smoothstep(.02,.075,length(fwidth(vW.xz))))/* 远处一圈比像素还细，收掉 */*min(1.,uWr.x*1.4)*lit*mix(vec3(1.),uSky,.5);
         if(uWx.x>.12){float m=n(vW.xz*.55)*.65+n(vW.xz*2.1)*.35,d=vK-(1.03-.36*smoothstep(.12,1.,uWx.x))+(m-.5)*.16,ic=smoothstep(0.,.018,d);if(ic>0.){
           vec3 q=mix(vec3(.42,.58,.66),vec3(.8,.86,.94),smoothstep(.0,.13,d+(m-.5)*.12))*lit;q+=vec3(.12)*lit*(1.-smoothstep(.0,.03,d));q*=mix(vec3(1.),vec3(.38,.48,1.15),uNight);c=mix(c,vec4(q,1.),ic*mix(.72,1.,smoothstep(.0,.1,d)));}}}
       void main(){vec2 p=vW.xz,e=uSB.zw/vec2(384.,288.);vec3 w=pondWave(p);
@@ -1238,7 +1241,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
         vec2 g2=w.yz*2.2+sg*5.+dg*1.2;g2/=1.+length(g2)*.55;vec3 N2=normalize(vec3(-g2.x,1.,-g2.y));float nd2=max(dot(N2,V),0.);
         float lit=mix(1.,.16,uNight)*(1.-uDim*.3),sun=(1.-uNight)*(1.-uDim*.85);
         vec4 uv=vUv;uv.xy+=N.xz*uCrop*uv.w*.09;uv.xy=clamp(uv.xy,vec2(.002)*uv.w,vec2(.998)*uv.w);
-        vec4 r=uRefl>.5?texture2DProj(tDiffuse,uv):vec4(0.);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.))*vec3(.88,.95,1.);
+        vec4 r=uRefl>.5?refT(uv.xy/uv.w):vec4(0.);vec3 refl=mix(uSky,r.rgb/max(r.a,.001),clamp(r.a,0.,1.))*vec3(.88,.95,1.);
         float F=min(.045+.955*pow(1.-nd2,3.6),.75);
         vec3 R=refract(-V,N,.752),ab=vec3(1.05,.3,.27),sc=vec3(.035,.2,.225)*lit;
         vec3 S=normalize(-uL);vec3 H=normalize(S+V);
@@ -1261,6 +1264,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
         float foam=smoothstep(.05,.004,min(De,max(vW.y-B.y,0.)))*(.35+.65*n(p*5.+uWT*.3))*.4;col=mix(col,vec3(.95)*lit,foam);
         gl_FragColor=vec4(col,1.);wxPond(gl_FragColor,lit);
       }`}});
+  {const t=water.getRenderTarget().texture;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;}
   Object.assign(water.material.uniforms,WAVE_U,{uWx:WXU.uWx,uWr:WXU.uWr});
   water.material.transparent=true;water.material.depthWrite=false;
   water.rotation.x=-Math.PI/2;water.position.set(PC.x,WATER_Y,PC.z);water.renderOrder=2;scene.add(water);
@@ -1284,7 +1288,7 @@ if(uTOn>.5&&uTOp>.005)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.0232,.0423
     for(let i=0;i<32;i++){const a=i/32*Math.PI*2,r2=pondR(a)*1.02;_rp.set(PC.x+Math.cos(a)*PR[0]*r2,WATER_Y,PC.z+Math.sin(a)*PR[1]*r2,1).applyMatrix4(_rv);wn=Math.min(wn,_rp.w);wf=Math.max(wf,_rp.w);if(_rp.w<.2){ok=false;continue;}const X=_rp.x/_rp.w,Y=_rp.y/_rp.w;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);}
     x0=Math.max(-1.18,x0-.05);x1=Math.min(1.18,x1+.05);y0=Math.max(-1.18,y0-.05);y1=Math.min(1.18,y1+.05);if(!ok||x1-x0<.02||y1-y0<.02){x0=y0=-1.18;x1=y1=1.18;}/* 比屏幕多渲一圈，折射、倒影扭到屏幕外时有东西可取 */
     const kx=2/(x1-x0),ky=2/(y1-y0);_rc2.copy(c,false);_rc2.matrixWorld.copy(c.matrixWorld);_rc2.matrixWorldInverse.copy(c.matrixWorldInverse);_rc2.projectionMatrix.copy(c.projectionMatrix).premultiply(_rk.set(kx,0,0,-kx*(x0+x1)/2,0,ky,0,-ky*(y0+y1)/2,0,0,1,0,0,0,0,1));_rc2.projectionMatrixInverse.copy(_rc2.projectionMatrix).invert();
-    this.material.uniforms.uCrop.value.set(kx,ky);const mu=sc.matrixWorldAutoUpdate;sc.matrixWorldAutoUpdate=false;OUT.rfProj=_rc2.projectionMatrix;renderBelow(r,sc,c,Math.max(.2,wn-1.5),wf+4);orig.call(this,r,sc,_rc2);sc.matrixWorldAutoUpdate=mu;};}
+    this.material.uniforms.uCrop.value.set(kx,ky);const mu=sc.matrixWorldAutoUpdate;sc.matrixWorldAutoUpdate=false;OUT.rfProj=_rc2.projectionMatrix;renderBelow(r,sc,c,Math.max(.2,wn-1.5),wf+4);{const h=(OUT.rainMs||[]).filter(m=>m.visible);for(const m of h)m.visible=false;/* 雨丝不进倒影：一根根亮线在波纹里乱跳 */orig.call(this,r,sc,_rc2);for(const m of h)m.visible=true;}sc.matrixWorldAutoUpdate=mu;};}
   const onRim=(a,k)=>{const r=pondR(a)*k;return [PC.x+Math.cos(a)*PR[0]*r,PC.z+Math.sin(a)*PR[1]*r];};
   // 岸边石头：几堆大小错落的石头（有的长了青苔），中间留出草岸
   const rockM=[0xb9b2a4,0xa39d90,0xcfc6b4,0x8f8a80].map(c=>std(c,{roughness:1,flatShading:true})),mossM=std(0x8fa877,{roughness:1,flatShading:true});
@@ -3940,12 +3944,13 @@ function cycleWeather(){const m=wxManual(),k=WX_ORDER[(WX_ORDER.indexOf(m?m.kind
 // 雨丝 / 雪花：围着镜头目标的一大块空间循环下落；屋子上方当作有屋顶，不往屋里落
 const PRECIP_N=6500,precipBox={w:110,h:34};
 /* 位置全在显卡上算：每滴只存一个固定的种子，CPU 每帧只给几个数。每一滴是一张朝着镜头的小片：
-   雨 = 两头渐隐、中间亮的水线，长短粗细快慢各不同，顺着风斜；近处粗而虚，远处细而淡（细过一个像素就按比例变淡，不闪）。落地有一小圈溅起来的水花
+   雨 = 短短一截透明的水：中间透、两边微微映着天色，不是白线。小雨又短又细又慢，大雨才拉长；夜里几乎看不见，落到屋子灯光边上才被照亮。
+   近处虚，远处淡（细过一个像素就按比例变淡，不闪）。落地有一小圈溅起来的水花
    雪 = 大小不一的柔边雪片，边飘边打转；贴着镜头的又大又虚，限制大小，不糊脸 */
-const PRECIP_U={uW:{value:precipBox.w},uC:{value:V3()},uFall:{value:0},uT:{value:0},uPx:{value:900},uA:{value:0},uWind:{value:new THREE.Vector2(.1,.05)},uCol:{value:new THREE.Color()},uSkyC:{value:new THREE.Color()}};
+const PRECIP_U={uW:{value:precipBox.w},uC:{value:V3()},uFall:{value:0},uT:{value:0},uPx:{value:900},uA:{value:0},uRA:{value:.4},uLamp:{value:0},uWind:{value:new THREE.Vector2(.1,.05)},uCol:{value:new THREE.Color()},uSkyC:{value:new THREE.Color()}};
 const precipMesh=(n,vs,fs,order)=>{const g=new THREE.InstancedBufferGeometry(),q=new THREE.PlaneGeometry(1,1);g.index=q.index;g.setAttribute('position',q.attributes.position);g.setAttribute('uv',q.attributes.uv);g.setAttribute('aS',new THREE.InstancedBufferAttribute(Float32Array.from({length:n*4},()=>Math.random()),4));g.instanceCount=n;
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:PRECIP_U,transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide,
-    vertexShader:`attribute vec4 aS;uniform vec3 uC;uniform float uFall,uT,uPx,uA;uniform vec2 uWind;varying vec2 vU;varying float vA,vB;
+    vertexShader:`attribute vec4 aS;uniform vec3 uC;uniform float uFall,uT,uPx,uA;uniform vec2 uWind;varying vec2 vU;varying float vA,vB,vL;uniform float uLamp;
       uniform float uW;/* 范围随镜头远近收放，拉近时才不会稀稀拉拉 */
       #define PW uW
       const float PH=${precipBox.h.toFixed(1)};
@@ -3953,23 +3958,26 @@ const precipMesh=(n,vs,fs,order)=>{const g=new THREE.InstancedBufferGeometry(),q
       bool house(vec3 p){return abs(p.x)<11.6&&abs(p.z)<8.6;}
       /* 第 aS 滴现在在哪：竖着循环，每一轮换个落点，落的时候顺着风横移 */
       vec3 dropAt(float sp,vec2 slant){float f=aS.y*PH-uFall*sp,c=floor(f/PH),h=f-c*PH;vec2 q=(aS.xz+hh(vec2(c,aS.w*91.)))*PW-slant*(h-PH);q=uC.xz+mod(q-uC.xz+PW*.5,PW)-PW*.5;return vec3(q.x,${GY.toFixed(3)}+h,q.y);}
-      void main(){vU=uv;vB=0.;${vs}}`,
-    fragmentShader:`uniform vec3 uCol,uSkyC;uniform float uA;varying vec2 vU;varying float vA,vB;void main(){vec2 p=vU*2.-1.;${fs}}`}));
+      void main(){vU=uv;vB=0.;vL=0.;${vs}}`,
+    fragmentShader:`uniform vec3 uCol,uSkyC;uniform float uA,uRA;varying vec2 vU;varying float vA,vB,vL;void main(){vec2 p=vU*2.-1.;${fs}}`}));
   m.frustumCulled=false;m.visible=false;m.renderOrder=order;m.userData.precip=true;scene.add(m);return m;};
 const HIDE='gl_Position=vec4(2.,2.,2.,1.);vA=0.;return;';
 const rainMesh=precipMesh(PRECIP_N,`vec3 w=dropAt(.8+.4*aS.w,uWind);if(house(w)){${HIDE}}
-  vec3 D=normalize(vec3(-uWind.x,1.,-uWind.y)),V=cameraPosition-w;float d=length(V),k=uPx/d,ln=mix(.55,1.7,aS.w*aS.w)*(.75+.45*uA),wd=mix(.012,.026,aS.w),px=wd*k,ww=max(wd,1.25/k);
-  vec3 S=normalize(cross(D,V));w+=S*position.x*ww+D*(position.y+.5)*ln;vB=smoothstep(5.,1.5,px);
-  vA=min(1.,px/1.25)*smoothstep(1.5,7.,d)*(1.-smoothstep(55.,105.,d)*.75)*mix(.45,1.,aS.w)*mix(1.,.45,smoothstep(3.,9.,px));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);`,
+  vec3 D=normalize(vec3(-uWind.x,1.,-uWind.y)),V=cameraPosition-w;float d=length(V),k=uPx/d,ln=mix(.2,.5,aS.w*aS.w)*mix(.55,1.5,uA),wd=mix(.01,.02,aS.w)*mix(1.,1.1,uA),px=wd*k,ww=max(wd,1.25/k);
+  vec3 S=normalize(cross(D,V));w+=S*position.x*ww+D*(position.y+.5)*ln;vB=smoothstep(5.,1.5,px);{vec2 hq=max(abs(w.xz)-vec2(11.6,8.6),0.);vL=uLamp*exp(-length(hq)*.33)*(1.-smoothstep(3.,8.,w.y));}
+  vA=pow(min(1.,px/1.25),.7)*smoothstep(3.,11.,d)*(1.-smoothstep(55.,105.,d)*.75)*mix(.45,1.,aS.w)*mix(1.,.4,smoothstep(2.,7.,px));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);`,
   `/* 抗锯齿的边缘上插值会略微超出 0~1，pow 吃到负数就是 NaN，泛光一糊就是一片黑块，所以先夹住 */
-   float y=clamp(vU.y,0.,1.),a=smoothstep(0.,.12,y)*pow(1.-y,1.35)*1.5,x=max(0.,1.-p.x*p.x);float c=exp(-p.x*p.x*5.);/* 水线中间透亮，两边映着天色 */
-   a*=mix(x*x,1.,vB*.35)*vA*min(1.,.35+uA*.5);if(a<.004)discard;gl_FragColor=vec4(mix(uSkyC,uCol,.45+.55*c*(1.-y)),a*.72);`,5);
+   float y=clamp(vU.y,0.,1.),q=abs(p.x),e=smoothstep(0.,.18,y)*pow(1.-y,.8)*1.35;
+   float x=(1.-smoothstep(.55,1.,q))*mix(.42+.58*smoothstep(.15,.7,q),1.,vB);/* 中间透，边上映天光 */
+   float a=e*x*vA*mix(1.15,1.,uA),g=exp(-pow((p.x+.35)*4.,2.))*(1.-vB)+vB*.35;/* 一侧一道细细的反光 */
+   if(a<.003)discard;gl_FragColor=vec4(mix(uSkyC,uCol,.25+.45*g)+vec3(1.,.72,.42)*vL*.5,a*(uRA+vL*.22));`,5);
 /* 雨点落地的水花：贴着地冒一下的小皇冠 */
 const splashMesh=precipMesh(1500,`float t0=uT*(1.7+aS.w*.8)+aS.y*7.,c=floor(t0),u=t0-c;vec2 q=(aS.xz+hh(vec2(c,aS.w*57.)))*uW*.7;q=uC.xz+mod(q-uC.xz+uW*.35,uW*.7)-uW*.35;vec3 w=vec3(q.x,${GY.toFixed(3)},q.y);
   vec2 lk=(q-vec2(25.5,1.2))/vec2(9.,6.6);if(house(w)||dot(lk,lk)<1.15){${HIDE}}
   vec3 V=cameraPosition-w;float d=length(V),k=uPx/d,s=.15+.13*aS.w;vec3 S=normalize(cross(vec3(0.,1.,0.),V));w+=S*position.x*s*2.+vec3(0.,1.,0.)*(position.y+.5)*s*1.5;w.y+=.015;vB=u;vA=smoothstep(3.,9.,s*k)*(1.-u);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);`,
   `float a=0.;for(int i=0;i<4;i++){float f=(float(i)-1.5)/1.5,h=.62-.3*abs(f)+.16*fract(float(i)*.618);vec2 q=vec2(f*(.12+.5*vB),4.*h*vB*(1.-vB)+.05);a+=smoothstep(.065,.01,length(vec2(p.x-q.x,(vU.y-q.y)*.8)))*(1.-vB);}
-   vec2 r=vec2(p.x,(vU.y-.05)*5.);a+=smoothstep(.1,0.,abs(length(r)-vB*.85))*.34;a*=vA*min(1.,uA*1.3);if(a<.01)discard;gl_FragColor=vec4(mix(uSkyC,uCol,.6),min(a,1.)*.55);`,4);
+   vec2 r=vec2(p.x,(vU.y-.05)*5.);a+=smoothstep(.1,0.,abs(length(r)-vB*.85))*.34;a*=vA*min(1.,uA*1.3);if(a<.01)discard;gl_FragColor=vec4(mix(uSkyC,uCol,.5),min(a,1.)*(.12+uRA*.6));`,4);
+OUT.rainMs=[rainMesh,splashMesh];
 const snowMesh=precipMesh(PRECIP_N,`float big=aS.w*aS.w;vec3 w=dropAt(.65+.7*fract(aS.w*7.3),uWind*1.6);if(house(w)){${HIDE}}
   float a1=uT*(.5+aS.x*.9)+aS.z*40.;w.x+=sin(a1)*.38+sin(a1*2.3+aS.y*9.)*.13;w.z+=cos(a1*.85+aS.x*20.)*.38;w.y+=sin(a1*1.7)*.08;
   vec3 V=cameraPosition-w;float d=length(V),k=uPx/d,s=mix(.035,.13,big),px=s*k,qx=clamp(px,1.6,20.);float r=uT*(aS.x-.5)*2.4+aS.y*6.3;vec2 q=mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy;q.y*=.72+.28*sin(uT*(1.+aS.z)+aS.x*30.);
@@ -4017,10 +4025,10 @@ function updSky(dt){
   const rainK=WX.kind==='rain'?WX.p:0,snowK=WX.kind==='snow'?WX.p:0,c=controls.target;
   {const P=PRECIP_U,am=Math.max(rainK,snowK),lit=lerp(1,.34,k)*(1-WX.dim*.12);WX.pA=damp(WX.pA||0,am,1.5,dt);P.uA.value=WX.pA;
     rainMesh.visible=splashMesh.visible=rainK>.01;snowMesh.visible=snowK>.01;
-    if(am>.01){/* 大小主要靠数量：小雨是稀稀拉拉几丝，不是一大片淡淡的 */
-      rainMesh.geometry.instanceCount=Math.round(PRECIP_N*Math.pow(clamp(rainK,.05,1),1.4));splashMesh.geometry.instanceCount=Math.round(1500*clamp(rainK,.05,1));snowMesh.geometry.instanceCount=Math.round(PRECIP_N*clamp(snowK,.05,1));
-      const wd=((WX.real&&WX.real.wind)||6)/60,t=performance.now()/1000;P.uC.value.copy(c);{const w=clamp(Math.ceil(camera.position.distanceTo(c)*2.6/12)*12,48,precipBox.w);P.uW.value=w;}P.uFall.value=(P.uFall.value+(rainK>.01?30:2.3)*dt)%68000;P.uT.value=t%4000;P.uWind.value.set(.07+wd*(1+.35*Math.sin(t*.23)),.03+wd*.45*Math.sin(t*.17+1));
-      P.uPx.value=camera.projectionMatrix.elements[5]*renderer.domElement.height*.5;P.uCol.value.setRGB(.96*lerp(1,.8,k),.98*lerp(1,.9,k),1.02*lerp(1,1.25,k)).multiplyScalar(lit*1.05);P.uSkyC.value.copy(scene.fog.color).multiplyScalar(.85);}}
+    if(am>.01){/* 大小靠数量和长短：小雨是稀疏的短丝 */
+      rainMesh.geometry.instanceCount=Math.round(PRECIP_N*Math.pow(clamp(rainK,.05,1),.6));splashMesh.geometry.instanceCount=Math.round(1500*clamp(rainK,.05,1));snowMesh.geometry.instanceCount=Math.round(PRECIP_N*clamp(snowK,.05,1));
+      const wd=((WX.real&&WX.real.wind)||6)/60,t=performance.now()/1000;P.uC.value.copy(c);{const w=clamp(Math.ceil(camera.position.distanceTo(c)*2.6/12)*12,48,precipBox.w);P.uW.value=w;}P.uFall.value=(P.uFall.value+(rainK>.01?lerp(17,30,rainK):2.3)*dt)%68000;P.uT.value=t%4000;P.uWind.value.set(.07+wd*(1+.35*Math.sin(t*.23)),.03+wd*.45*Math.sin(t*.17+1));
+      P.uPx.value=camera.projectionMatrix.elements[5]*renderer.domElement.height*.5;P.uCol.value.setRGB(.96*lerp(1,.8,k),.98*lerp(1,.9,k),1.02*lerp(1,1.25,k)).multiplyScalar(lit*1.05);P.uSkyC.value.copy(scene.fog.color).multiplyScalar(.85);if(rainK>.01){P.uCol.value.multiplyScalar(lerp(1,.32,k));P.uSkyC.value.multiplyScalar(lerp(1,1.6,k));P.uRA.value=lerp(.42,.3,k);P.uLamp.value=k;}}}
   // 雨点打在湖面上
   if(rainK>.3&&OUT.pond&&Math.random()<dt*40*rainK){const P=lakeAt(rand(0,6.28),Math.sqrt(Math.random())*.95);WSIM.drop(P.x,P.z,rand(.02,.04),.1);}
 }

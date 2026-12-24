@@ -72,6 +72,7 @@ Three.js 单文件项目（`index.html`），launchd 服务 `com.local.pet-cafe`
 - 院子范围 `YARD` 扩大了，但 z<-9 只在 x>17 开放，屋后还是恐龙的地盘。
 - **雨雪留痕**：`WX.snow / wet / pud`（0~1）由 `wxGround(秒,天气,大小)` 按真实时间推进并进存档；着色器共用 `WXU`（必须是类型数组，three 克隆 uniforms 时才不会断开引用）。材质加 `defines.WX_SURF` 就会落雪、淋湿，新做的室外物件调 `wxSurf(root)`；草地另有 `WX_GROUND`，有厚度的雪层是 `SNOWL`（高度在 JS 里按同一张噪声图算）。湖面结冰和雨圈在水面着色器的 `wxPond`。屋子范围内按世界坐标排除。看效果：`__cafe.FLAGS.wxSet={on:true,kind:'snow',k:1}` 后直接改 `__cafe.WX.snow`。
 - 雨丝雪花的位置全在顶点着色器里算（`PRECIP_U`），别再改回 CPU 逐点更新。三种网格：`rainMesh`（水线）、`splashMesh`（落地水花）、`snowMesh`，都由 `precipMesh()` 生成；范围 `uW` 随镜头远近收放。片元里 `pow` / 开方的输入先夹到 0 以上，抗锯齿边缘的插值会越界，出 NaN 会被泛光糊成大片黑块。
+- **雨**：雨丝要短、透明（用户嫌白线太长太假），长短 `ln` 和数量跟雨量走，夜里几乎看不见，只有屋子灯边（`uLamp`）被照亮。雨丝和水花不进池塘倒影（`OUT.rainMs`），下雨时倒影用 mipmap 糊开（水面着色器 `refT`）：以前倒影里的雨线和树影硬边一转视角就满湖闪。量闪烁要跟着水面固定点比前后帧，还得留意视角极限（方位角 -.3～1.75）。
 - **积雪高度与玩雪**：`SNOWL.at(x,z)` 是某点雪面比 `GY` 高多少，院子里会动的东西落脚都要加上它（宠物走 `snowUp()`）。宠物状态 `snowDive`（一头扎进雪里，按头骨实际高度往下压）和 `burrow`（钻到雪底下拱着走），位移用 `diveY / diveP / diveR`，离开状态后自动归零。`SNOWFX` 管雪包、脚印和「下雪了叫宠物出门」。
 - **流畅档 `cap:30`**：最多 30 帧，拖视角 / 拎东西时放开；`groundFixOne` 平时只算缓存的最低点（`gfL`），隔一阵才全身扫。每帧要写的 DOM 文字用 `setTxt`，没变就不写。
 - **树的造型**：`TREEGEO.pine/ball/trunk(seed,far)` 生成单位大小的几何，顶点色只存明暗，色相由实例颜色给；法线是手工朝外的，树的材质强制用 `vNormal`，别开 flatShading。近处林子用细的（松 2 种、圆 3 种），远处一圈和投影、树影烘焙用简化版（`userData.lo`）。积雪厚度靠 `defines.WX_TREE`。枝叶抖动只能按位置算，按法线会裂缝。
